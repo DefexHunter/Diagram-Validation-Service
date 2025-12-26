@@ -1,0 +1,9 @@
+fastapi==0.108.0
+uvicorn[standard]==0.25.0
+pydantic==2.5.0
+python-multipart==0.0.6
+networkx==3.2.1
+scikit-fuzzy==0.4.2
+numpy==1.26.2
+lark==1.1.9
+pytest==7.4.3
