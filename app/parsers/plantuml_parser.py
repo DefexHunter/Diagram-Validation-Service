@@ -24,9 +24,11 @@ PLANTUML_GRAMMAR = r"""
 
     method: visibility? NAME "(" params? ")" (":" NAME)?
 
-    params: NAME ("," NAME)*
+    params: param ("," param)*
           |
-
+    
+    param: NAME (":" NAME)?
+    
     relationship: NAME mult? arrow mult? NAME label?
 
     mult:  QUOTED_STRING
@@ -39,7 +41,7 @@ PLANTUML_GRAMMAR = r"""
     INTERFACE_KW:  "interface"i
     ABSTRACT_KW: "abstract"i
     VISIBILITY_SYM: "+" | "-" | "#" | "~"
-    ARROW_SYM: "<|--" | "--|>" | "*--" | "--*" | "o--" | "--o" | "-->" | "<--" | "--"
+    ARROW_SYM: "<|--" | "--|>" | "<|.." | "..|>" | "*--" | "--*" | "o--" | "--o" | "-->" | "<--" | "..>" | "<.." | "--" | ".."
     QUOTED_STRING: "\"" /[^"]+/ "\""
     NAME: /[A-Za-z_][A-Za-z0-9_]*/
 
@@ -58,6 +60,11 @@ class PlantUMLTransformer(Transformer):
         super().__init__()
         self.classes: List[Class] = []
         self.relationships: List[Relationship] = []
+
+    def reset(self):
+        """Clear accumulated parsed data"""
+        self.classes = []
+        self.relationships = []
 
     def start(self, items):
         return Diagram(
@@ -112,8 +119,28 @@ class PlantUMLTransformer(Transformer):
         return cls
 
     def params(self, items):
-        """Parse method parameters"""
-        return [str(item) for item in items if isinstance(item, Token)]
+        """Parse method parameters - returns list of params"""
+        params_list = []
+        for item in items:
+            if isinstance(item, dict):  # param with type
+                params_list.append(item)
+            elif isinstance(item, Token) and item.type == 'NAME':
+                params_list.append({'name': str(item), 'type': None})
+        return params_list
+
+    def param(self, items):
+        """Parse single parameter with optional type"""
+        param_name = None
+        param_type = None
+
+        for item in items:
+            if isinstance(item, Token) and item.type == 'NAME':
+                if param_name is None:
+                    param_name = str(item)
+                else:
+                    param_type = str(item)
+
+        return {'name': param_name, 'type': param_type}
 
     def member(self, items):
         """Return the member (attribute or method)"""
@@ -193,8 +220,19 @@ class PlantUMLTransformer(Transformer):
                 elif item.data == 'label':
                     label = self._extract_label(item)
 
-        # Map arrow to relationship type
-        rel_type = self._arrow_to_type(arrow) if arrow else RelationshipType.ASSOCIATION
+        # Map arrow to relationship type and check if reversed
+        rel_type_info = self._arrow_to_type(arrow) if arrow else (RelationshipType.ASSOCIATION, False)
+
+        if isinstance(rel_type_info, tuple):
+            rel_type, is_reversed = rel_type_info
+        else:
+            rel_type = rel_type_info
+            is_reversed = False
+
+        # Reverse source/target if arrow points left
+        if is_reversed:
+            source, target = target, source
+            source_mult, target_mult = target_mult, source_mult
 
         rel = Relationship(
             source=source or "Unknown",
@@ -251,16 +289,37 @@ class PlantUMLTransformer(Transformer):
         }
         return mapping.get(symbol, Visibility.PUBLIC)
 
-    def _arrow_to_type(self, arrow: str) -> RelationshipType:
-        """Map arrow to relationship type"""
-        if arrow in ["<|--", "--|>"]:
-            return RelationshipType.INHERITANCE
-        elif arrow in ["*--", "--*"]:
-            return RelationshipType.COMPOSITION
-        elif arrow in ["o--", "--o"]:
-            return RelationshipType.AGGREGATION
+    def _arrow_to_type(self, arrow: str) -> tuple:
+        """
+        Map arrow to relationship type and direction
+        Returns:  (RelationshipType, reversed:  bool)
+        """
+        # Left-pointing arrows (need to reverse source/target)
+        if arrow in ["<|--", "<|.."]:
+            return (RelationshipType.INHERITANCE, True)
+        elif arrow in ["<--", "<.."]:
+            return (RelationshipType.ASSOCIATION, True)
+        elif arrow in ["--*"]:
+            return (RelationshipType.COMPOSITION, True)
+        elif arrow in ["--o"]:
+            return (RelationshipType.AGGREGATION, True)
+
+        # Right-pointing arrows (normal direction)
+        elif arrow in ["--|>", "..|>"]:
+            return (RelationshipType.INHERITANCE, False)
+        elif arrow in ["-->", "..>"]:
+            return (RelationshipType.ASSOCIATION, False)
+        elif arrow in ["*--"]:
+            return (RelationshipType.COMPOSITION, False)
+        elif arrow in ["o--"]:
+            return (RelationshipType.AGGREGATION, False)
+
+        # Bidirectional or undirected
+        elif arrow in ["--", ".."]:
+            return (RelationshipType.ASSOCIATION, False)
+
         else:
-            return RelationshipType.ASSOCIATION
+            return (RelationshipType.ASSOCIATION, False)
 
 
 class PlantUMLParser:
@@ -273,6 +332,9 @@ class PlantUMLParser:
     def parse(self, content: str) -> Diagram:
         """Parse PlantUML content and return Diagram object"""
         try:
+
+            self.transformer.reset()
+
             # Clean content
             content = self._preprocess(content)
 
@@ -300,6 +362,18 @@ class PlantUMLParser:
 
         # Remove single-line comments
         content = re.sub(r"'.*?$", '', content, flags=re.MULTILINE)
+
+        # Remove spaces within arrows (e.g., "<| . ." -> "<|. .")
+        content = re.sub(r'<\|\s+\.\.', '<|.. ', content)
+        content = re.sub(r'\.\.\s+\|>', '..|>', content)
+
+        # Fix common arrow spacing issues - ensure space before and after arrows
+        arrows = ['<|--', '<|..', '--|>', '..|>', '*--', '--*', 'o--', '--o', '-->', '<--', '..>', '<..', '--', '..']
+        for arrow in arrows:
+            # Add space before arrow if preceded by non-space
+            content = re.sub(rf'(\S)({re.escape(arrow)})', rf'\1 \2', content)
+            # Add space after arrow if followed by non-space
+            content = re.sub(rf'({re.escape(arrow)})(\S)', rf'\1 \2', content)
 
         # Remove empty lines
         content = '\n'.join(line for line in content.split('\n') if line.strip())

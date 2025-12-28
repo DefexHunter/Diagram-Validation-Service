@@ -35,8 +35,8 @@ class SemanticValidator:
             method_count = len(cls.methods)
             attribute_count = len(cls.attributes)
 
-            # God class heuristic: >20 methods or >15 attributes
-            if method_count > 20:
+            # God class heuristic: >15 methods or >15 attributes
+            if method_count > 15:
                 self.violations.append({
                     'id': self._next_id(),
                     'type': 'god_class',

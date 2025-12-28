@@ -145,8 +145,9 @@ class NamingValidator:
                         'swim', 'eat', 'sleep', 'play', 'resize', 'rotate', 'scale',
                         'speak', 'talk', 'listen', 'watch', 'see', 'hear', 'feel'}
 
-        # Extract first word from method name
-        first_word = re.split(r'(? =[A-Z])', name.lower())[0]
+        # Split on camelCase boundaries first, then lowercase
+        words = re.split(r'(?=[A-Z])', name)
+        first_word = words[0].lower() if words else name.lower()
 
         if first_word not in COMMON_VERBS and not name.startswith('_'):
             self.violations.append({
