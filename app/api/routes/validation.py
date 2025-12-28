@@ -8,7 +8,7 @@ from app.core.models import (
     ValidationRequest, ValidationResponse, ValidationSummary,
     ViolationResponse, MetricsResponse, DiagramType, RiskLevel
 )
-from app.parsers.plantuml_parser import PlantUMLParser
+from app.parsers.class_diagram_parser import PlantUMLParser
 from app.validators.validator_engine import ValidatorEngine
 from app.scoring.defect_scorer import DefectScorer
 from app.scoring.fuzzy_risk_classifier import FuzzyRiskClassifier

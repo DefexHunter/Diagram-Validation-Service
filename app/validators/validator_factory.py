@@ -1,0 +1,32 @@
+from typing import List
+from app.validators.base_validator import AbstractValidator
+
+
+class ValidatorFactory:
+    """Factory to create validators for diagram types"""
+
+    _validator_sets = {
+        'class': [
+            'app.validators.class_diagram_validators.naming_validator. NamingValidator',
+            'app.validators.class_diagram_validators.structural_validator.StructuralValidator',
+            'app.validators.class_diagram_validators.relationship_validator.RelationshipValidator',
+            'app.validators.class_diagram_validators.semantic_validator.SemanticValidator',
+        ],
+        'sequence': [
+            'app.validators. sequence_diagram_validators.message_validator.MessageValidator',
+            'app.validators.sequence_diagram_validators.lifeline_validator. LifelineValidator',
+        ]
+    }
+
+    @classmethod
+    def create_validators(cls, diagram_type: str) -> List[AbstractValidator]:
+        validator_paths = cls._validator_sets.get(diagram_type.lower(), [])
+        validators = []
+
+        for path in validator_paths:
+            module_path, class_name = path.rsplit('.', 1)
+            module = __import__(module_path, fromlist=[class_name])
+            validator_class = getattr(module, class_name)
+            validators.append(validator_class())
+
+        return validators

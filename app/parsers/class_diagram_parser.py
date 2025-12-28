@@ -1,5 +1,5 @@
 from lark import Lark, Transformer, Token, Tree
-from app.schemas.diagram_schema import (
+from app.schemas.class_diagram_schema import (
     Diagram, Class, Attribute, Method, Relationship,
     Visibility, RelationshipType
 )
@@ -363,17 +363,19 @@ class PlantUMLParser:
         # Remove single-line comments
         content = re.sub(r"'.*?$", '', content, flags=re.MULTILINE)
 
-        # Remove spaces within arrows (e.g., "<| . ." -> "<|. .")
-        content = re.sub(r'<\|\s+\.\.', '<|.. ', content)
-        content = re.sub(r'\.\.\s+\|>', '..|>', content)
-
-        # Fix common arrow spacing issues - ensure space before and after arrows
-        arrows = ['<|--', '<|..', '--|>', '..|>', '*--', '--*', 'o--', '--o', '-->', '<--', '..>', '<..', '--', '..']
-        for arrow in arrows:
-            # Add space before arrow if preceded by non-space
-            content = re.sub(rf'(\S)({re.escape(arrow)})', rf'\1 \2', content)
-            # Add space after arrow if followed by non-space
-            content = re.sub(rf'({re.escape(arrow)})(\S)', rf'\1 \2', content)
+        # STEP 1: Remove ALL spaces within and around arrows first
+        content = re.sub(r'\s*<\|\s*--\s*', ' <|--', content)
+        content = re.sub(r'\s*<\|\s*\.\.\s*', '<|..', content)
+        content = re.sub(r'\s*--\s*\|>\s*', '--|>', content)
+        content = re.sub(r'\s*\.\.\s*\|>\s*', '..|>', content)
+        content = re.sub(r'\s*\*\s*--\s*', '*--', content)
+        content = re.sub(r'\s*--\s*\*\s*', '--*', content)
+        content = re.sub(r'\s*o\s*--\s*', 'o--', content)
+        content = re.sub(r'\s*--\s*o\s*', '--o', content)
+        content = re.sub(r'\s*--\s*>\s*', '-->', content)
+        content = re.sub(r'\s*<\s*--\s*', '<--', content)
+        content = re.sub(r'\s*\.\.\s*>\s*', '..>', content)
+        content = re.sub(r'\s*<\s*\.\.\s*', '<..', content)
 
         # Remove empty lines
         content = '\n'.join(line for line in content.split('\n') if line.strip())

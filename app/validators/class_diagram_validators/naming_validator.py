@@ -1,4 +1,4 @@
-from app.schemas.diagram_schema import Diagram, Class, Attribute, Method, Visibility
+from app.schemas.class_diagram_schema import Diagram, Class, Attribute, Method, Visibility
 from typing import List, Dict
 import re
 

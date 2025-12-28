@@ -1,4 +1,4 @@
-from app.schemas.diagram_schema import Diagram, Class, RelationshipType
+from app.schemas.class_diagram_schema import Diagram, Class, RelationshipType
 from typing import List, Dict
 from collections import defaultdict
 

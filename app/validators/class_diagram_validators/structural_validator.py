@@ -1,4 +1,4 @@
-from app.schemas.diagram_schema import Diagram, RelationshipType
+from app.schemas.class_diagram_schema import Diagram, RelationshipType
 from typing import List, Dict
 import networkx as nx
 
