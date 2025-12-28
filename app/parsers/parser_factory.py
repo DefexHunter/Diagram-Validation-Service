@@ -1,3 +1,4 @@
+from typing import List
 from app.parsers.base_parser import AbstractDiagramParser
 from app.parsers.class_diagram_parser import ClassDiagramParser
 from app.parsers.sequence_diagram_parser import SequenceDiagramParser

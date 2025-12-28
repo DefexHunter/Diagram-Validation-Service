@@ -7,14 +7,14 @@ class ValidatorFactory:
 
     _validator_sets = {
         'class': [
-            'app.validators.class_diagram_validators.naming_validator. NamingValidator',
+            'app.validators.class_diagram_validators.naming_validator.NamingValidator',
             'app.validators.class_diagram_validators.structural_validator.StructuralValidator',
             'app.validators.class_diagram_validators.relationship_validator.RelationshipValidator',
             'app.validators.class_diagram_validators.semantic_validator.SemanticValidator',
         ],
         'sequence': [
-            'app.validators. sequence_diagram_validators.message_validator.MessageValidator',
-            'app.validators.sequence_diagram_validators.lifeline_validator. LifelineValidator',
+            'app.validators.sequence_diagram_validators.message_validator.MessageValidator',
+            'app.validators.sequence_diagram_validators.lifeline_validator.LifelineValidator',
         ]
     }
 

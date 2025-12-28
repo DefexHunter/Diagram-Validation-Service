@@ -1,6 +1,7 @@
 from dataclasses import dataclass, field
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 from enum import Enum
+from app.schemas.base_schema import BaseDiagram, DiagramType
 
 
 class MessageType(Enum):
@@ -47,6 +48,52 @@ class SequenceDiagram(BaseDiagram):
     messages: List[Message] = field(default_factory=list)
     activations: List[ActivationBox] = field(default_factory=list)
     notes: List[Note] = field(default_factory=list)
+    diagram_type: DiagramType = field(default=DiagramType.SEQUENCE, init=False)
 
-    def __post_init__(self):
-        self.diagram_type = DiagramType.SEQUENCE
+
+
+    def get_elements(self) -> List[Any]:
+        """Return all diagram elements for validation"""
+        return (
+                self.participants +
+                self.messages +
+                self.activations +
+                self.notes
+        )
+
+    def to_dict(self) -> Dict[str, Any]:
+        """Serialize diagram to dictionary"""
+        return {
+            'name': self.name,
+            'diagram_type': self.diagram_type.value,
+            'participants': [
+                {
+                    'name': p.name,
+                    'alias': p.alias,
+                    'stereotype': p.stereotype
+                } for p in self.participants
+            ],
+            'messages': [
+                {
+                    'from_participant': m.from_participant,
+                    'to_participant': m.to_participant,
+                    'label': m.label,
+                    'message_type': m.message_type.value,
+                    'sequence_number': m.sequence_number
+                } for m in self.messages
+            ],
+            'activations': [
+                {
+                    'participant': a.participant,
+                    'start_line': a.start_line,
+                    'end_line': a.end_line
+                } for a in self.activations
+            ],
+            'notes': [
+                {
+                    'content': n.content,
+                    'position': n.position,
+                    'participant': n.participant
+                } for n in self.notes
+            ]
+        }

@@ -1,0 +1,10 @@
+@startuml
+participant User
+participant AuthService
+participant Database
+
+User -> AuthService: login(username, password)
+AuthService -> Database: validateCredentials()
+Database --> AuthService: credentials valid
+AuthService --> User: authentication token
+@enduml

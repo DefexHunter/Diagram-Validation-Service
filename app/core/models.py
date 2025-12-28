@@ -6,6 +6,7 @@ from datetime import datetime
 
 class DiagramType(str, Enum):
     PLANTUML = "plantuml"
+    SEQUENCE = "sequence"
     XMI = "xmi"
     DRAWIO = "drawio"
 

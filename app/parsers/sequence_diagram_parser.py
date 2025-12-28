@@ -1,6 +1,7 @@
-from lark import Lark, Transformer
+from lark import Lark, Transformer, Token, Tree
 from app.parsers.base_parser import AbstractDiagramParser
 from app.schemas.sequence_diagram_schema import *
+import re
 
 SEQUENCE_GRAMMAR = r"""
     start: statement+
@@ -10,8 +11,8 @@ SEQUENCE_GRAMMAR = r"""
              | activation
              | note
 
-    participant_def:  PARTICIPANT_KW NAME (AS NAME)?
-                   | ACTOR_KW NAME
+    participant_def: PARTICIPANT_KW NAME (AS NAME)?
+                   | ACTOR_KW NAME (AS NAME)?
 
     message: NAME arrow NAME ":" label
 
@@ -22,12 +23,12 @@ SEQUENCE_GRAMMAR = r"""
 
     note: NOTE_KW position NAME ":" label
 
-    position:  LEFT_KW | RIGHT_KW | OVER_KW
+    position: LEFT_KW | RIGHT_KW | OVER_KW
     label: /[^\n]+/
 
     PARTICIPANT_KW: "participant"i
-    ACTOR_KW: "actor"i
-    AS: "as"i
+    ACTOR_KW:  "actor"i
+    AS:  "as"i
     ACTIVATE_KW: "activate"i
     DEACTIVATE_KW: "deactivate"i
     NOTE_KW: "note"i
@@ -37,7 +38,7 @@ SEQUENCE_GRAMMAR = r"""
 
     SYNC_ARROW: "->"
     ASYNC_ARROW: "->>"
-    RETURN_ARROW:  "-->"
+    RETURN_ARROW: "-->"
     CREATE_ARROW:  "->*"
 
     NAME: /[A-Za-z_][A-Za-z0-9_]*/
@@ -46,6 +47,7 @@ SEQUENCE_GRAMMAR = r"""
     %ignore WS
     %ignore /@startuml/
     %ignore /@enduml/
+    %ignore /'[^\n]*/
 """
 
 
@@ -61,23 +63,205 @@ class SequenceDiagramTransformer(Transformer):
 
     def reset(self):
         self.participants = []
-        self.messages = []
+        self. messages = []
         self.activations = []
         self.notes = []
         self.line_number = 0
 
-    # Transform methods here...
+    def start(self, items):
+        """Create final SequenceDiagram object"""
+        return SequenceDiagram(
+            name="sequence_diagram",
+            participants=self.participants,
+            messages=self.messages,
+            activations=self.activations,
+            notes=self.notes
+        )
+
+    def participant_def(self, items):
+        """Parse participant or actor definition"""
+        name = None
+        alias = None
+        stereotype = None
+
+        for item in items:
+            if isinstance(item, Token):
+                if item.type == 'ACTOR_KW':
+                    stereotype = 'actor'
+                elif item.type == 'PARTICIPANT_KW':
+                    stereotype = 'participant'
+                elif item.type == 'NAME':
+                    if name is None:
+                        name = str(item)
+                    else:
+                        alias = str(item)
+
+        participant = Participant(
+            name=name,
+            alias=alias,
+            stereotype=stereotype
+        )
+
+        self.participants.append(participant)
+        return participant
+
+    def message(self, items):
+        """Parse message between participants"""
+        from_participant = None
+        to_participant = None
+        arrow_type = None
+        label = None
+
+        for item in items:
+            if isinstance(item, Token):
+                if item.type == 'NAME':
+                    if from_participant is None:
+                        from_participant = str(item)
+                    else:
+                        to_participant = str(item)
+                elif item.type in ['SYNC_ARROW', 'ASYNC_ARROW', 'RETURN_ARROW', 'CREATE_ARROW']:
+                    arrow_type = str(item)
+            elif isinstance(item, Tree):
+                if item.data == 'arrow':
+                    # Extract arrow from tree
+                    for child in item.children:
+                        if isinstance(child, Token):
+                            arrow_type = str(child)
+                elif item.data == 'label':
+                    label = self._extract_label(item)
+
+        # Map arrow to message type
+        message_type = self._arrow_to_message_type(arrow_type)
+
+        self.line_number += 1
+        message = Message(
+            from_participant=from_participant or "Unknown",
+            to_participant=to_participant or "Unknown",
+            label=label or "",
+            message_type=message_type,
+            sequence_number=self.line_number
+        )
+
+        self.messages.append(message)
+        return message
+
+    def activation(self, items):
+        """Parse activation/deactivation"""
+        participant = None
+        is_activate = False
+
+        for item in items:
+            if isinstance(item, Token):
+                if item.type == 'ACTIVATE_KW':
+                    is_activate = True
+                elif item.type == 'DEACTIVATE_KW':
+                    is_activate = False
+                elif item.type == 'NAME':
+                    participant = str(item)
+
+        if participant:
+            if is_activate:
+                activation = ActivationBox(
+                    participant=participant,
+                    start_line=self.line_number,
+                    end_line=-1  # To be determined later
+                )
+                self.activations.append(activation)
+
+        return None
+
+    def note(self, items):
+        """Parse note"""
+        position = None
+        participant = None
+        content = None
+
+        for item in items:
+            if isinstance(item, Token):
+                if item.type in ['LEFT_KW', 'RIGHT_KW', 'OVER_KW']:
+                    position = str(item).lower()
+                elif item.type == 'NAME':
+                    participant = str(item)
+            elif isinstance(item, Tree):
+                if item.data == 'position':
+                    # Extract position from tree
+                    for child in item.children:
+                        if isinstance(child, Token):
+                            position = str(child).lower()
+                elif item.data == 'label':
+                    content = self._extract_label(item)
+
+        note = Note(
+            content=content or "",
+            position=position or "right",
+            participant=participant
+        )
+
+        self.notes.append(note)
+        return note
+
+    def label(self, items):
+        """Return label tree for later extraction"""
+        return Tree('label', items)
+
+    def _extract_label(self, tree:  Tree) -> str:
+        """Extract label text from tree"""
+        for child in tree.children:
+            if isinstance(child, Token):
+                return str(child).strip()
+        return ""
+
+    def _arrow_to_message_type(self, arrow: str) -> MessageType:
+        """Map arrow symbol to MessageType enum"""
+        if not arrow:
+            return MessageType.SYNC
+        mapping = {
+            '->': MessageType.SYNC,
+            '->>': MessageType.ASYNC,
+            '-->': MessageType.RETURN,
+            '->*': MessageType.CREATE
+        }
+        return mapping.get(arrow, MessageType.SYNC)
 
 
 class SequenceDiagramParser(AbstractDiagramParser):
+    """Parser for PlantUML sequence diagrams"""
+
     def __init__(self):
         self.parser = Lark(SEQUENCE_GRAMMAR, parser='lalr', start='start')
         self.transformer = SequenceDiagramTransformer()
 
     def parse(self, content: str) -> SequenceDiagram:
-        self.transformer.reset()
-        tree = self.parser.parse(content)
-        return self.transformer.transform(tree)
+        """Parse sequence diagram content"""
+        try:
+            self. transformer.reset()
+
+            # Preprocess content
+            content = self._preprocess(content)
+
+            # Parse
+            tree = self. parser.parse(content)
+
+            # Transform
+            diagram = self. transformer.transform(tree)
+
+            return diagram
+
+        except Exception as e:
+            import traceback
+            traceback.print_exc()
+            raise ValueError(f"Failed to parse sequence diagram: {str(e)}")
 
     def supports_diagram_type(self, diagram_type: str) -> bool:
-        return diagram_type.lower() == "sequence"
+        """Check if parser supports given diagram type"""
+        return diagram_type. lower() == "sequence"
+
+    def _preprocess(self, content: str) -> str:
+        """Clean and prepare content for parsing"""
+        # Remove comments
+        content = re.sub(r"'.*?$", '', content, flags=re.MULTILINE)
+
+        # Remove empty lines
+        content = '\n'. join(line for line in content. split('\n') if line.strip())
+
+        return content

@@ -1,5 +1,3 @@
-# app/validators/sequence_diagram_validators/lifeline_validator.py
-
 from typing import List, Dict
 from app.validators.base_validator import AbstractValidator
 from app.schemas.sequence_diagram_schema import SequenceDiagram
@@ -9,7 +7,7 @@ class LifelineValidator(AbstractValidator):
     """Validates participant lifelines"""
 
     def validate(self, diagram: SequenceDiagram) -> List[Dict]:
-        self.reset()
+        self. reset()
 
         self._check_participant_naming(diagram)
         self._check_unused_participants(diagram)
@@ -21,29 +19,33 @@ class LifelineValidator(AbstractValidator):
         """Check participant naming conventions"""
         for participant in diagram.participants:
             # Check empty names
-            if not participant.name or len(participant.name.strip()) == 0:
-                self._add_violation(
-                    severity='error',
-                    category='participant_naming',
-                    element='<empty>',
-                    description="Participant has no name",
-                    suggestion="Provide a meaningful name for the participant"
-                )
+            if not participant.name or len(participant.name. strip()) == 0:
+                self. violations.append({
+                    'id': self._next_id(),
+                    'type': 'participant_naming',
+                    'severity': 'high',
+                    'element': '<empty>',
+                    'message':  "Participant has no name",
+                    'recommendation': "Provide a meaningful name for the participant",
+                    'line_number': None
+                })
                 continue
 
             # Check naming convention (PascalCase or camelCase)
             if not participant.name[0].isupper() and not participant.name[0].islower():
-                self._add_violation(
-                    severity='warning',
-                    category='participant_naming',
-                    element=participant.name,
-                    description=f"Participant '{participant.name}' should start with a letter",
-                    suggestion="Use PascalCase for actor/object names"
-                )
+                self.violations.append({
+                    'id': self._next_id(),
+                    'type': 'participant_naming',
+                    'severity': 'medium',
+                    'element': participant.name,
+                    'message': f"Participant '{participant.name}' should start with a letter",
+                    'recommendation': "Use PascalCase for actor/object names",
+                    'line_number': None
+                })
 
     def _check_unused_participants(self, diagram: SequenceDiagram):
         """Find participants that never send or receive messages"""
-        participant_names = {p.name for p in diagram.participants}
+        participant_names = {p.name for p in diagram. participants}
         used_participants = set()
 
         for msg in diagram.messages:
@@ -53,13 +55,15 @@ class LifelineValidator(AbstractValidator):
         unused = participant_names - used_participants
 
         for participant in unused:
-            self._add_violation(
-                severity='warning',
-                category='unused_participant',
-                element=participant,
-                description=f"Participant '{participant}' is declared but never used",
-                suggestion="Remove unused participant or add interactions involving it"
-            )
+            self.violations.append({
+                'id': self._next_id(),
+                'type': 'unused_participant',
+                'severity': 'medium',
+                'element': participant,
+                'message': f"Participant '{participant}' is declared but never used",
+                'recommendation': "Remove unused participant or add interactions involving it",
+                'line_number':  None
+            })
 
     def _check_duplicate_participants(self, diagram: SequenceDiagram):
         """Check for duplicate participant definitions"""
@@ -67,11 +71,13 @@ class LifelineValidator(AbstractValidator):
 
         for participant in diagram.participants:
             if participant.name in seen:
-                self._add_violation(
-                    severity='error',
-                    category='duplicate_participant',
-                    element=participant.name,
-                    description=f"Participant '{participant.name}' is defined multiple times",
-                    suggestion="Remove duplicate participant definition"
-                )
+                self.violations.append({
+                    'id': self._next_id(),
+                    'type': 'duplicate_participant',
+                    'severity': 'high',
+                    'element': participant.name,
+                    'message': f"Participant '{participant.name}' is defined multiple times",
+                    'recommendation':  "Remove duplicate participant definition",
+                    'line_number': None
+                })
             seen.add(participant.name)

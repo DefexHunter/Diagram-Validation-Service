@@ -3,6 +3,7 @@ from app.schemas.class_diagram_schema import (
     Diagram, Class, Attribute, Method, Relationship,
     Visibility, RelationshipType
 )
+from app.parsers.base_parser import AbstractDiagramParser
 from typing import List, Dict, Any
 import re
 
@@ -322,7 +323,7 @@ class PlantUMLTransformer(Transformer):
             return (RelationshipType.ASSOCIATION, False)
 
 
-class PlantUMLParser:
+class ClassDiagramParser(AbstractDiagramParser):
     """Main PlantUML parser interface"""
 
     def __init__(self):

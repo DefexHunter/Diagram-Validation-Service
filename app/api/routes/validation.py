@@ -1,5 +1,4 @@
 from fastapi import APIRouter, HTTPException, UploadFile, File
-from fastapi.responses import JSONResponse
 from typing import Optional
 import uuid
 from datetime import datetime
@@ -8,16 +7,16 @@ from app.core.models import (
     ValidationRequest, ValidationResponse, ValidationSummary,
     ViolationResponse, MetricsResponse, DiagramType, RiskLevel
 )
-from app.parsers.class_diagram_parser import PlantUMLParser
-from app.validators.validator_engine import ValidatorEngine
+# REMOVE:  from app.parsers.class_diagram_parser import PlantUMLParser
+# REMOVE: from app.validators.validator_engine import ValidatorEngine
+from app.core.validation_engine import ValidationEngine  # ADD NEW ENGINE
 from app.scoring.defect_scorer import DefectScorer
 from app.scoring.fuzzy_risk_classifier import FuzzyRiskClassifier
 
 router = APIRouter(prefix="/api/diagram", tags=["Diagram Validation"])
 
 # Initialize components
-plantuml_parser = PlantUMLParser()
-validator_engine = ValidatorEngine()
+validation_engine = ValidationEngine()  # NEW ENGINE
 defect_scorer = DefectScorer()
 fuzzy_classifier = FuzzyRiskClassifier()
 
@@ -35,29 +34,45 @@ async def validate_diagram(request: ValidationRequest):
     }
     """
     try:
-        # Step 1: Parse diagram
-        if request.diagram_type == DiagramType.PLANTUML:
-            diagram = plantuml_parser.parse(request.diagram_content)
-            print(f"DEBUG: Parsed {len(diagram.classes)} classes:")
-            for cls in diagram.classes:
-                print(f"  - {cls.name}:  {len(cls.attributes)} attrs, {len(cls.methods)} methods")
-            print(f"DEBUG: Parsed {len(diagram.relationships)} relationships:")
-            for rel in diagram.relationships:
-                print(f"  - {rel.source} -> {rel.target} ({rel.type})")
-        else:
-            raise HTTPException(
-                status_code=400,
-                detail=f"Diagram type '{request.diagram_type}' not yet supported"
-            )
+        # Map DiagramType enum to string for validation engine
+        diagram_type_map = {
+            DiagramType.PLANTUML: 'class',  # PlantUML maps to class diagrams
+            DiagramType.SEQUENCE: 'sequence'
+            # Future: Add other mappings
+        }
 
-        # Step 2: Run validators
-        validator_engine.reset()
-        violations = validator_engine.validate_all(diagram)
+        diagram_type_str = diagram_type_map.get(request.diagram_type, 'class')
+
+        # Use NEW validation engine
+        result = validation_engine.validate(
+            content=request.diagram_content,
+            diagram_type=diagram_type_str
+        )
+
+        diagram = result['diagram']
+        violations = result['violations']
 
         # Step 3: Calculate defect score
         score_data = defect_scorer.calculate_score(violations)
-        complexity_data = defect_scorer.calculate_complexity(diagram)
-        additional_metrics = defect_scorer.calculate_additional_metrics(diagram, violations)
+
+        # For class diagrams, calculate complexity
+        if diagram_type_str == 'class':
+            complexity_data = defect_scorer.calculate_complexity(diagram)
+            additional_metrics = defect_scorer.calculate_additional_metrics(diagram, violations)
+        else:
+            # Default metrics for non-class diagrams
+            complexity_data = {
+                'total_classes': 0,
+                'total_relationships': 0,
+                'total_attributes': 0,
+                'total_methods': 0,
+                'avg_methods_per_class': 0.0,
+                'complexity_score': 0.0
+            }
+            additional_metrics = {
+                'max_inheritance_depth': 0,
+                'orphaned_classes': 0
+            }
 
         # Step 4: Fuzzy logic risk classification
         risk_assessment = fuzzy_classifier.classify_risk(
