@@ -6,25 +6,29 @@ import re
 SEQUENCE_GRAMMAR = r"""
     start: statement+
 
-    statement: participant_def
+    statement:   participant_def
              | message
              | activation
              | note
 
-    participant_def: PARTICIPANT_KW NAME (AS NAME)?
+    participant_def:  PARTICIPANT_KW NAME (AS NAME)?
                    | ACTOR_KW NAME (AS NAME)?
 
-    message: NAME arrow NAME ":" label
+    message: NAME arrow NAME ":" label    -> message_with_label
+           | NAME arrow NAME ":"          -> message_empty_label  
+           | NAME arrow NAME              -> message_no_label
 
-    arrow: SYNC_ARROW | ASYNC_ARROW | RETURN_ARROW | CREATE_ARROW
+    arrow:  SYNC_ARROW | ASYNC_ARROW | RETURN_ARROW | CREATE_ARROW
 
     activation: ACTIVATE_KW NAME
               | DEACTIVATE_KW NAME
 
-    note: NOTE_KW position NAME ":" label
+    note: NOTE_KW position OF_KW NAME ":" label
+        | NOTE_KW OVER_KW NAME ":" label
 
-    position: LEFT_KW | RIGHT_KW | OVER_KW
-    label: /[^\n]+/
+    position: LEFT_KW | RIGHT_KW
+
+    label:  LABEL_TEXT
 
     PARTICIPANT_KW: "participant"i
     ACTOR_KW:  "actor"i
@@ -35,13 +39,15 @@ SEQUENCE_GRAMMAR = r"""
     LEFT_KW: "left"i
     RIGHT_KW: "right"i
     OVER_KW: "over"i
+    OF_KW: "of"i
 
     SYNC_ARROW: "->"
     ASYNC_ARROW: "->>"
     RETURN_ARROW: "-->"
     CREATE_ARROW:  "->*"
 
-    NAME: /[A-Za-z_][A-Za-z0-9_]*/
+    NAME:   /[A-Za-z_][A-Za-z0-9_]*/
+    LABEL_TEXT. 2: /[^\n]+/
 
     %import common.WS
     %ignore WS
@@ -63,7 +69,7 @@ class SequenceDiagramTransformer(Transformer):
 
     def reset(self):
         self.participants = []
-        self. messages = []
+        self.messages = []
         self.activations = []
         self.notes = []
         self.line_number = 0
@@ -105,8 +111,20 @@ class SequenceDiagramTransformer(Transformer):
         self.participants.append(participant)
         return participant
 
-    def message(self, items):
-        """Parse message between participants"""
+    def message_with_label(self, items):
+        """Handle message with label"""
+        return self._build_message(items)
+
+    def message_empty_label(self, items):
+        """Handle message with colon but no label"""
+        return self._build_message(items, force_empty_label=True)
+
+    def message_no_label(self, items):
+        """Handle message without colon"""
+        return self._build_message(items, force_empty_label=True)
+
+    def _build_message(self, items, force_empty_label=False):
+        """Build message from items"""
         from_participant = None
         to_participant = None
         arrow_type = None
@@ -121,19 +139,22 @@ class SequenceDiagramTransformer(Transformer):
                         to_participant = str(item)
                 elif item.type in ['SYNC_ARROW', 'ASYNC_ARROW', 'RETURN_ARROW', 'CREATE_ARROW']:
                     arrow_type = str(item)
+                elif item.type == 'LABEL_TEXT':
+                    label = str(item).strip()
             elif isinstance(item, Tree):
                 if item.data == 'arrow':
-                    # Extract arrow from tree
                     for child in item.children:
                         if isinstance(child, Token):
                             arrow_type = str(child)
                 elif item.data == 'label':
                     label = self._extract_label(item)
 
-        # Map arrow to message type
-        message_type = self._arrow_to_message_type(arrow_type)
+        if force_empty_label:
+            label = ""
 
+        message_type = self._arrow_to_message_type(arrow_type)
         self.line_number += 1
+
         message = Message(
             from_participant=from_participant or "Unknown",
             to_participant=to_participant or "Unknown",
@@ -182,9 +203,10 @@ class SequenceDiagramTransformer(Transformer):
                     position = str(item).lower()
                 elif item.type == 'NAME':
                     participant = str(item)
+                elif item.type == 'LABEL_TEXT':
+                    content = str(item).strip()
             elif isinstance(item, Tree):
                 if item.data == 'position':
-                    # Extract position from tree
                     for child in item.children:
                         if isinstance(child, Token):
                             position = str(child).lower()
@@ -204,7 +226,7 @@ class SequenceDiagramTransformer(Transformer):
         """Return label tree for later extraction"""
         return Tree('label', items)
 
-    def _extract_label(self, tree:  Tree) -> str:
+    def _extract_label(self, tree: Tree) -> str:
         """Extract label text from tree"""
         for child in tree.children:
             if isinstance(child, Token):
@@ -234,16 +256,16 @@ class SequenceDiagramParser(AbstractDiagramParser):
     def parse(self, content: str) -> SequenceDiagram:
         """Parse sequence diagram content"""
         try:
-            self. transformer.reset()
+            self.transformer.reset()
 
             # Preprocess content
             content = self._preprocess(content)
 
             # Parse
-            tree = self. parser.parse(content)
+            tree = self.parser.parse(content)
 
             # Transform
-            diagram = self. transformer.transform(tree)
+            diagram = self.transformer.transform(tree)
 
             return diagram
 
@@ -254,7 +276,7 @@ class SequenceDiagramParser(AbstractDiagramParser):
 
     def supports_diagram_type(self, diagram_type: str) -> bool:
         """Check if parser supports given diagram type"""
-        return diagram_type. lower() == "sequence"
+        return diagram_type.lower() == "sequence"
 
     def _preprocess(self, content: str) -> str:
         """Clean and prepare content for parsing"""
@@ -262,6 +284,6 @@ class SequenceDiagramParser(AbstractDiagramParser):
         content = re.sub(r"'.*?$", '', content, flags=re.MULTILINE)
 
         # Remove empty lines
-        content = '\n'. join(line for line in content. split('\n') if line.strip())
+        content = '\n'.join(line for line in content.split('\n') if line.strip())
 
         return content

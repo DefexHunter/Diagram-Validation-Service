@@ -355,6 +355,10 @@ class ClassDiagramParser(AbstractDiagramParser):
             traceback.print_exc()
             raise ValueError(f"Failed to parse PlantUML:  {str(e)}")
 
+    def supports_diagram_type(self, diagram_type: str) -> bool:  # ADD THIS METHOD
+        """Check if parser supports given diagram type"""
+        return diagram_type.lower() == "class"
+
     def _preprocess(self, content: str) -> str:
         """Clean and prepare content for parsing"""
         # Remove @startuml and @enduml
