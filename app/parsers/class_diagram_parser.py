@@ -1,8 +1,9 @@
 from lark import Lark, Transformer, Token, Tree
-from app.schemas.diagram_schema import (
+from app.schemas.class_diagram_schema import (
     Diagram, Class, Attribute, Method, Relationship,
     Visibility, RelationshipType
 )
+from app.parsers.base_parser import AbstractDiagramParser
 from typing import List, Dict, Any
 import re
 
@@ -322,7 +323,7 @@ class PlantUMLTransformer(Transformer):
             return (RelationshipType.ASSOCIATION, False)
 
 
-class PlantUMLParser:
+class ClassDiagramParser(AbstractDiagramParser):
     """Main PlantUML parser interface"""
 
     def __init__(self):
@@ -354,6 +355,10 @@ class PlantUMLParser:
             traceback.print_exc()
             raise ValueError(f"Failed to parse PlantUML:  {str(e)}")
 
+    def supports_diagram_type(self, diagram_type: str) -> bool:  # ADD THIS METHOD
+        """Check if parser supports given diagram type"""
+        return diagram_type.lower() == "class"
+
     def _preprocess(self, content: str) -> str:
         """Clean and prepare content for parsing"""
         # Remove @startuml and @enduml
@@ -363,17 +368,19 @@ class PlantUMLParser:
         # Remove single-line comments
         content = re.sub(r"'.*?$", '', content, flags=re.MULTILINE)
 
-        # Remove spaces within arrows (e.g., "<| . ." -> "<|. .")
-        content = re.sub(r'<\|\s+\.\.', '<|.. ', content)
-        content = re.sub(r'\.\.\s+\|>', '..|>', content)
-
-        # Fix common arrow spacing issues - ensure space before and after arrows
-        arrows = ['<|--', '<|..', '--|>', '..|>', '*--', '--*', 'o--', '--o', '-->', '<--', '..>', '<..', '--', '..']
-        for arrow in arrows:
-            # Add space before arrow if preceded by non-space
-            content = re.sub(rf'(\S)({re.escape(arrow)})', rf'\1 \2', content)
-            # Add space after arrow if followed by non-space
-            content = re.sub(rf'({re.escape(arrow)})(\S)', rf'\1 \2', content)
+        # STEP 1: Remove ALL spaces within and around arrows first
+        content = re.sub(r'\s*<\|\s*--\s*', ' <|--', content)
+        content = re.sub(r'\s*<\|\s*\.\.\s*', '<|..', content)
+        content = re.sub(r'\s*--\s*\|>\s*', '--|>', content)
+        content = re.sub(r'\s*\.\.\s*\|>\s*', '..|>', content)
+        content = re.sub(r'\s*\*\s*--\s*', '*--', content)
+        content = re.sub(r'\s*--\s*\*\s*', '--*', content)
+        content = re.sub(r'\s*o\s*--\s*', 'o--', content)
+        content = re.sub(r'\s*--\s*o\s*', '--o', content)
+        content = re.sub(r'\s*--\s*>\s*', '-->', content)
+        content = re.sub(r'\s*<\s*--\s*', '<--', content)
+        content = re.sub(r'\s*\.\.\s*>\s*', '..>', content)
+        content = re.sub(r'\s*<\s*\.\.\s*', '<..', content)
 
         # Remove empty lines
         content = '\n'.join(line for line in content.split('\n') if line.strip())

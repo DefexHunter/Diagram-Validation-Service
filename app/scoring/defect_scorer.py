@@ -1,5 +1,5 @@
 from typing import List, Dict, Tuple
-from app.schemas.diagram_schema import Diagram
+from app.schemas.class_diagram_schema import Diagram
 
 
 class DefectScorer:
@@ -112,7 +112,7 @@ class DefectScorer:
         circular_deps = len([v for v in violations if v.get('type') == 'circular_dependency'])
 
         # Calculate max inheritance depth
-        from app.schemas.diagram_schema import RelationshipType
+        from app.schemas.class_diagram_schema import RelationshipType
         import networkx as nx
 
         inheritance_graph = nx.DiGraph()
