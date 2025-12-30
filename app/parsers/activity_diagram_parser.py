@@ -11,7 +11,6 @@ ACTIVITY_GRAMMAR = r"""
     statement: start_kw          -> start_node
              | stop_kw           -> stop_node  
              | end_kw            -> end_node
-             | action_stmt       -> action_node
              | if_stmt           -> if_statement
              | else_kw branch?    -> else_statement
              | endif_kw          -> endif_statement
@@ -22,6 +21,8 @@ ACTIVITY_GRAMMAR = r"""
              | endwhile_kw       -> endwhile_statement
              | partition_stmt    -> partition_start
              | close_brace       -> partition_end
+             | action_stmt       -> action_node
+
 
     start_kw: "start"
     stop_kw: "stop"
@@ -31,8 +32,10 @@ ACTIVITY_GRAMMAR = r"""
 
     action_text: ACTION_TEXT
 
-    if_stmt: IF_KW guard THEN_KW branch
-           | IF_KW guard branch
+    if_stmt: IF_KW guard THEN_KW branch    -> if_statement
+           | IF_KW guard THEN_KW           -> if_then_only
+           | IF_KW guard branch            -> if_statement
+           | IF_KW guard                   -> if_guard_only
 
     guard: LPAREN guard_text RPAREN
     branch: LPAREN branch_text RPAREN
@@ -287,6 +290,18 @@ class ActivityDiagramTransformer(Transformer):
             self.last_node_id = decision_info['decision_id']
 
         return None
+
+    def if_then_only(self, items):
+        """Handle if... then without branch label"""
+        return self.if_statement(items)
+
+    def if_guard_only(self, items):
+        """Handle if without then keyword"""
+        return self.if_statement(items)
+
+    def else_no_branch(self, items):
+        """Handle else without branch label"""
+        return self.else_statement([])
 
     def endif_statement(self, items):
         """Parse endif statement"""

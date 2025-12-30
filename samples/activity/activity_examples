@@ -70,12 +70,54 @@
 }
 ```
 
-## Example 8: Bad Example - Infinite Loop
+##Real world examples
+
+## Example 8: User Authentication System
 
 ```json
 {
-  "diagram_content": "@startuml\nstart\n:Initialize Counter;\nwhile (counter < 10?) is (no)\n  :Increment Counter;\nendwhile (yes)\nstop\n@enduml",
-  "diagram_name": "potential_infinite_loop.puml",
+  "diagram_content": "@startuml\nstart\n: Receive Login Request;\nif (Credentials Provided?) then (yes)\n  :Validate Format;\n  if (Format Valid?) then (yes)\n    :Query Database;\n    if (User Exists?) then (yes)\n      if (Password Matches?) then (yes)\n        :Generate Session Token;\n        :Log Successful Login;\n        :Return Auth Token;\n      else (no)\n        : Increment Failed Attempts;\n        if (Max Attempts Exceeded?) then (yes)\n          :Lock Account;\n          :Send Alert Email;\n        else (no)\n          :Return Error;\n        endif\n      endif\n    else (no)\n      :Log Unknown User;\n      :Return User Not Found;\n    endif\n  else (no)\n    :Return Validation Error;\n  endif\nelse (no)\n  :Return Missing Credentials;\nendif\nstop\n@enduml",
+  "diagram_name": "user_authentication. puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 9: Order Processing Workflow
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n: Receive Customer Order;\n:Validate Order Data;\nif (Order Valid?) then (yes)\n  fork\n    :Check Inventory;\n    if (Items Available?) then (yes)\n      :Reserve Stock;\n    else (no)\n      :Backorder Items;\n    endif\n  fork again\n    :Validate Payment Info;\n    if (Payment Valid?) then (yes)\n      :Authorize Payment;\n    else (no)\n      :Request Payment Update;\n    endif\n  fork again\n    :Calculate Shipping Cost;\n    : Verify Delivery Address;\n  end fork\n  : Consolidate Order Status;\n  if (All Checks Passed?) then (yes)\n    :Process Payment;\n    :Generate Invoice;\n    fork\n      :Update Inventory;\n    fork again\n      :Create Shipment;\n    fork again\n      :Send Confirmation Email;\n    end fork\n    :Mark Order Complete;\n  else (no)\n    :Cancel Order;\n    : Refund Payment;\n    : Notify Customer;\n  endif\nelse (no)\n  :Return Validation Errors;\nendif\nstop\n@enduml",
+  "diagram_name": "order_processing.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 10: CI/CD Pipeline
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n:Receive Git Push;\n:Clone Repository;\nfork\n  :Run Unit Tests;\nfork again\n  :Run Linting;\nfork again\n  :Security Scan;\nend fork\nif (All Checks Passed?) then (yes)\n  :Build Docker Image;\n  :Tag Image;\n  if (Branch is Main?) then (yes)\n    :Push to Production Registry;\n    :Deploy to Staging;\n    : Run Integration Tests;\n    if (Tests Passed?) then (yes)\n      :Deploy to Production;\n      :Run Smoke Tests;\n      if (Smoke Tests OK?) then (yes)\n        :Update Deployment Status;\n        : Notify Team Success;\n      else (no)\n        :Rollback Deployment;\n        :Notify Team Failure;\n      endif\n    else (no)\n      :Stop Deployment;\n      :Notify Team;\n    endif\n  else (no)\n    :Deploy to Dev Environment;\n    : Notify Developer;\n  endif\nelse (no)\n  :Generate Test Report;\n  : Notify Team Failure;\nendif\nstop\n@enduml",
+  "diagram_name": "ci_cd_pipeline.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 11: Customer Support Ticket Workflow
+
+```json
+{
+  "diagram_content": "@startuml\npartition Customer {\n  start\n  :Submit Support Ticket;\n}\npartition System {\n  : Assign Ticket Number;\n  :Categorize Issue;\n  if (Auto-Resolvable?) then (yes)\n    :Send Knowledge Base Article;\n    :Mark as Resolved;\n  else (no)\n    if (Priority High?) then (yes)\n      :Assign to Senior Agent;\n    else (no)\n      :Add to Queue;\n      :Assign to Available Agent;\n    endif\n  endif\n}\npartition Agent {\n  :Review Ticket;\n  :Investigate Issue;\n  if (Solution Found?) then (yes)\n    :Apply Solution;\n    :Document Resolution;\n  else (no)\n    if (Escalation Needed?) then (yes)\n      :Escalate to Engineering;\n    else (no)\n      :Request More Info;\n    endif\n  endif\n}\npartition Customer {\n  : Receive Response;\n  if (Issue Resolved?) then (yes)\n    :Close Ticket;\n  else (no)\n    :Provide Feedback;\n  endif\n}\nstop\n@enduml",
+  "diagram_name": "support_ticket_workflow.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 12: Data Backup Process
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n:Schedule Backup Job;\nif (Backup Window Active?) then (yes)\n  :Lock Database;\n  fork\n    :Backup User Data;\n  fork again\n    :Backup Transaction Logs;\n  fork again\n    :Backup Configuration;\n  end fork\n  :Unlock Database;\n  fork\n    :Compress Backup Files;\n  fork again\n    :Calculate Checksums;\n  end fork\n  :Encrypt Backup;\n  fork\n    :Upload to Primary Storage;\n  fork again\n    :Upload to Secondary Storage;\n  fork again\n    :Upload to Offsite Storage;\n  end fork\n  :Verify All Uploads;\n  if (Verification Passed?) then (yes)\n    :Delete Old Backups;\n    : Update Backup Catalog;\n    :Send Success Notification;\n  else (no)\n    :Retry Failed Uploads;\n    if (Retry Successful?) then (yes)\n      :Mark Backup Complete;\n    else (no)\n      :Alert Operations Team;\n      :Log Failure;\n    endif\n  endif\nelse (no)\n  :Wait for Next Window;\nendif\nstop\n@enduml",
+  "diagram_name": "data_backup_process.puml",
   "diagram_type": "activity"
 }
 ```
