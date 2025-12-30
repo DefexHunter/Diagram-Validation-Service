@@ -139,21 +139,85 @@ class FlowValidator(AbstractValidator):
                     if has_exit:
                         break
 
-                if not has_exit:
-                    cycle_labels = []
-                    for node_id in cycle:
-                        node = diagram.get_node_by_id(node_id)
-                        if node:
-                            cycle_labels.append(node.label or node.id)
+                # Get cycle node information
+                cycle_nodes = []
+                has_while_loop = False
+                suspicious_condition = None
 
+                for node_id in cycle:
+                    node = diagram.get_node_by_id(node_id)
+                    if node:
+                        cycle_nodes.append(node)
+
+                        # Check for while loop with suspicious conditions
+                        if node.node_type == NodeType.DECISION and node.label:
+                            label_lower = node.label.lower()
+
+                            # Patterns that indicate while loops
+                            if 'while' in label_lower or node_id.startswith('while_decision'):
+                                has_while_loop = True
+
+                                # Check for suspicious always-true conditions
+                                suspicious_patterns = [
+                                    'true', 'always', '1 ==  1', '1==1',
+                                    'infinite', 'forever', 'always true',
+                                    'never false', 'constant'
+                                ]
+
+                                for pattern in suspicious_patterns:
+                                    if pattern in label_lower:
+                                        suspicious_condition = node.label
+                                        break
+
+                # Build cycle description
+                cycle_labels = []
+                for node in cycle_nodes:
+                    cycle_labels.append(node.label or node.id)
+
+                cycle_description = ' → '.join(cycle_labels)
+                if len(cycle_description) > 100:  # Truncate long cycles
+                    cycle_description = cycle_description[:97] + '...'
+
+                # Report violations based on findings
+                if not has_exit:
+                    # Cycle with no exit - HIGH severity
                     self._add_violation(
                         severity='high',
                         category='flow',
-                        element=' → '.join(cycle_labels),
-                        description=f'Potential infinite loop detected: {" → ".join(cycle_labels)}',
+                        element=cycle_description,
+                        description=f'Potential infinite loop detected: {cycle_description}',
                         suggestion='Add a decision node or guard condition to provide an exit from the loop'
                     )
-        except:
+                elif has_while_loop and suspicious_condition:
+                    # While loop with always-true condition - HIGH severity
+                    self._add_violation(
+                        severity='high',
+                        category='flow',
+                        element=suspicious_condition,
+                        description=f'While loop with always-true condition: {suspicious_condition}.  This creates an infinite loop.',
+                        suggestion='Ensure the loop condition can eventually become false, or add a break condition'
+                    )
+                elif has_while_loop and not has_exit:
+                    # While loop without clear exit - MEDIUM severity
+                    self._add_violation(
+                        severity='medium',
+                        category='flow',
+                        element=cycle_description,
+                        description=f'While loop may not have a clear exit path:  {cycle_description}',
+                        suggestion='Verify that the loop condition can be satisfied to exit the loop'
+                    )
+                elif len(cycle) > 10:
+                    # Very long cycle - might be unintended complexity
+                    self._add_violation(
+                        severity='low',
+                        category='complexity',
+                        element=f'{len(cycle)} nodes',
+                        description=f'Loop contains {len(cycle)} nodes, which may indicate high complexity',
+                        suggestion='Consider simplifying the loop or breaking it into smaller sub-activities'
+                    )
+
+        except Exception as e:
+            # Log but don't fail validation if cycle detection has issues
             pass
 
     def _build_graph(self, diagram: ActivityDiagram) -> nx.DiGraph:

@@ -27,7 +27,7 @@ async def validate_diagram(request: ValidationRequest):
     Request body:
     {
         "diagram_content": "PlantUML text content",
-        "diagram_name": "my_diagram.puml",
+        "diagram_name":  "my_diagram.puml",
         "diagram_type": "activity"
     }
     """
@@ -110,6 +110,14 @@ async def validate_diagram(request: ValidationRequest):
             complexity_score=metrics.complexity_score
         )
 
+        # Ensure risk_level is properly formatted (lowercase)
+        risk_level_str = str(risk_assessment['risk_level']).lower()
+
+        # Validate it's a valid risk level
+        valid_risk_levels = ['low', 'medium', 'high']
+        if risk_level_str not in valid_risk_levels:
+            risk_level_str = 'low'  # Default fallback
+
         # Build response
         validation_response = ValidationResponse(
             validation_id=str(uuid.uuid4()),
@@ -122,7 +130,7 @@ async def validate_diagram(request: ValidationRequest):
                 medium=score_data['severity_counts']['medium'],
                 low=score_data['severity_counts']['low'],
                 defect_score=score_data['total_score'],
-                risk_level=RiskLevel(risk_assessment['risk_level']),
+                risk_level=RiskLevel(risk_level_str),
                 risk_score=risk_assessment['risk_score'],
                 confidence=risk_assessment['confidence']
             ),

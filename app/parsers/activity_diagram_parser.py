@@ -143,9 +143,23 @@ class ActivityDiagramTransformer(Transformer):
 
     def action_text(self, items):
         """Extract action text"""
-        if items:
-            text = str(items[0]).strip()
-            return text if text else "Action"
+        # items contains the raw Token with the text
+        for item in items:
+            if isinstance(item, Token):
+                text = str(item.value).strip()
+                return text if text else "Action"
+            elif isinstance(item, str):
+                return item.strip() if item.strip() else "Action"
+        return "Action"
+
+    def action_stmt(self, items):
+        """Process action statement - extract the label text between :  and ;"""
+        # items contains:  COLON token, text string, SEMICOLON token
+        for item in items:
+            if isinstance(item, str) and item.strip():
+                # This is the actual action label
+                if item not in [':', ';']:
+                    return item.strip()
         return "Action"
 
     def guard_text(self, items):
@@ -195,13 +209,8 @@ class ActivityDiagramTransformer(Transformer):
 
     def action_node(self, items):
         """Parse action node"""
-        label = "Action"
-
-        # Find action_text in items
-        for item in items:
-            if isinstance(item, str):
-                label = item
-                break
+        # items should now contain the processed string from action_stmt
+        label = items[0] if items and isinstance(items[0], str) else "Action"
 
         node_id = self._next_node_id("action")
         node = Action(id=node_id, label=label, partition=self.current_partition)
@@ -448,6 +457,8 @@ class ActivityDiagramParser(AbstractDiagramParser):
                 # Remove @startuml and @enduml
                 if line in ['@startuml', '@enduml']:
                     continue
+                if line.startswith(': ') and not line.endswith(';'):
+                    line = line + ';'
                 lines.append(line)
 
         result = '\n'.join(lines)

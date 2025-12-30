@@ -72,9 +72,9 @@ def test_example(name: str, content: str):
 
         print(f"\n📈 Scoring:")
         print(f"  - Defect Score: {score_data['total_score']}")
-        print(f"  - Complexity Score: {complexity_score:. 2f}")
+        print(f"  - Complexity Score: {complexity_score:.2f}")
         print(f"  - Risk Level: {risk['risk_level'].upper()}")
-        print(f"  - Risk Score:  {risk['risk_score']:. 2f}")
+        print(f"  - Risk Score:  {risk['risk_score']:.2f}")
         print(f"  - Confidence: {risk['confidence']:.2f}")
 
         print(f"\n✅ Test passed!")
@@ -153,6 +153,67 @@ end fork
 stop
 @enduml
         """),
+
+        ("Bad Example - Fork Without Join", """
+    @startuml
+    start
+    :Initialize;
+    fork
+      :Task 1;
+      :Task 2;
+    fork again
+      :Task 3;
+      :Task 4;
+    stop
+    @enduml
+    """),
+
+        ("Bad Example - Unreachable Node", """
+    @startuml
+    start
+    :Action A;
+    :Action B;
+    stop
+    : Unreachable Action;
+    @enduml
+    """),
+
+        ("Bad Example - Infinite Loop Risk", """
+    @startuml
+    start
+    :Initialize;
+    while (always true?)
+      :Process;
+    endwhile
+    stop
+    @enduml
+    """),
+
+        ("E-commerce Checkout Flow", """
+    @startuml
+    start
+    :Add Items to Cart;
+    if (Cart Empty?) then (yes)
+      :Show Empty Cart Message;
+      stop
+    endif
+    :Proceed to Checkout;
+    :Enter Payment Info;
+    if (Payment Valid?) then (yes)
+      fork
+        :Update Inventory;
+      fork again
+        :Send Confirmation Email;
+      fork again
+        :Generate Invoice;
+      end fork
+      :Show Success Page;
+    else (no)
+      :Show Error;
+    endif
+    stop
+    @enduml
+    """),
     ]
 
     print("🚀 Starting Activity Diagram Validation Tests")
