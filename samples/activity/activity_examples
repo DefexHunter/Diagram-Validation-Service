@@ -77,7 +77,7 @@
 ```json
 {
   "diagram_content": "@startuml\nstart\n: Receive Login Request;\nif (Credentials Provided?) then (yes)\n  :Validate Format;\n  if (Format Valid?) then (yes)\n    :Query Database;\n    if (User Exists?) then (yes)\n      if (Password Matches?) then (yes)\n        :Generate Session Token;\n        :Log Successful Login;\n        :Return Auth Token;\n      else (no)\n        : Increment Failed Attempts;\n        if (Max Attempts Exceeded?) then (yes)\n          :Lock Account;\n          :Send Alert Email;\n        else (no)\n          :Return Error;\n        endif\n      endif\n    else (no)\n      :Log Unknown User;\n      :Return User Not Found;\n    endif\n  else (no)\n    :Return Validation Error;\n  endif\nelse (no)\n  :Return Missing Credentials;\nendif\nstop\n@enduml",
-  "diagram_name": "user_authentication. puml",
+  "diagram_name": "user_authentication.puml",
   "diagram_type": "activity"
 }
 ```

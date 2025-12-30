@@ -42,7 +42,7 @@ class FlowValidator(AbstractValidator):
             try:
                 reachable.update(nx.descendants(graph, initial.id))
                 reachable.add(initial.id)
-            except:
+            except nx.NetworkXError:
                 pass
 
         # Check for unreachable nodes
@@ -108,8 +108,8 @@ class FlowValidator(AbstractValidator):
                     if nx.has_path(graph, initial.id, final.id):
                         has_path_to_any_final = True
                         break
-                except:
-                    pass
+                except nx.NetworkXError:
+                    continue
 
             if not has_path_to_any_final:
                 self._add_violation(
