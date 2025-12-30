@@ -1,0 +1,81 @@
+# Activity Diagram Examples
+
+## Example 1: Simple Order Processing
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n: Receive Order;\n: Validate Order;\nif (Order Valid?) then (yes)\n  :Process Payment;\n  :Ship Order;\n  :Send Confirmation;\nelse (no)\n  :Reject Order;\n  : Notify Customer;\nendif\nstop\n@enduml",
+  "diagram_name": "order_processing. puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 2: User Authentication Flow
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n:Enter Credentials;\n:Validate Format;\nif (Format Valid?) then (yes)\n  :Check Database;\n  if (User Exists?) then (yes)\n    if (Password Correct?) then (yes)\n      :Create Session;\n      :Grant Access;\n    else (no)\n      :Log Failed Attempt;\n      :Show Error;\n    endif\n  else (no)\n    :Show User Not Found;\n  endif\nelse (no)\n  :Show Format Error;\nendif\nstop\n@enduml",
+  "diagram_name": "user_authentication.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 3: Parallel Processing with Fork/Join
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n: Receive Request;\nfork\n  :Process Task A;\nfork again\n  :Process Task B;\nfork again\n  :Process Task C;\nend fork\n: Aggregate Results;\n: Send Response;\nstop\n@enduml",
+  "diagram_name": "parallel_processing.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 4: E-commerce Checkout
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n:Add Items to Cart;\nif (Cart Empty?) then (yes)\n  :Show Empty Cart Message;\n  stop\nendif\n:View Cart;\n:Proceed to Checkout;\n:Enter Shipping Info;\n:Select Payment Method;\nfork\n  :Validate Address;\nfork again\n  :Calculate Shipping;\nfork again\n  :Apply Discounts;\nend fork\n: Display Order Summary;\nif (Confirm Order?) then (yes)\n  :Process Payment;\n  if (Payment Successful?) then (yes)\n    fork\n      :Update Inventory;\n    fork again\n      :Generate Invoice;\n    fork again\n      :Send Confirmation Email;\n    end fork\n    :Show Success Page;\n  else (no)\n    :Show Payment Error;\n    : Return to Payment;\n  endif\nelse (no)\n  :Cancel Order;\nendif\nstop\n@enduml",
+  "diagram_name": "ecommerce_checkout.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 5: With Partitions (Swimlanes)
+
+```json
+{
+  "diagram_content": "@startuml\nstart\npartition Customer {\n  :Submit Order;\n}\npartition System {\n  : Validate Order;\n  if (Valid?) then (yes)\n    partition Inventory {\n      :Check Stock;\n      : Reserve Items;\n    }\n    partition Payment {\n      :Process Payment;\n    }\n    partition Shipping {\n      : Arrange Delivery;\n    }\n  else (no)\n    :Send Error;\n  endif\n}\npartition Customer {\n  :Receive Confirmation;\n}\nstop\n@enduml",
+  "diagram_name": "order_with_partitions.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 6: Bad Example - Dead End
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n:Action A;\nif (condition?) then (yes)\n  :Action B;\nelse (no)\n  :Action C;\nendif\n@enduml",
+  "diagram_name": "dead_end_example.puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 7: Bad Example - Unbalanced Fork/Join
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n:Initialize;\nfork\n  : Task 1;\nfork again\n  :Task 2;\nfork again\n  :Task 3;\nend fork\n: Task 4;\nstop\n@enduml",
+  "diagram_name": "unbalanced_fork. puml",
+  "diagram_type": "activity"
+}
+```
+
+## Example 8: Bad Example - Infinite Loop
+
+```json
+{
+  "diagram_content": "@startuml\nstart\n:Initialize Counter;\nwhile (counter < 10?) is (no)\n  :Increment Counter;\nendwhile (yes)\nstop\n@enduml",
+  "diagram_name": "potential_infinite_loop.puml",
+  "diagram_type": "activity"
+}
+```

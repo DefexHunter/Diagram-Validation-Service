@@ -7,16 +7,14 @@ from app.core.models import (
     ValidationRequest, ValidationResponse, ValidationSummary,
     ViolationResponse, MetricsResponse, DiagramType, RiskLevel
 )
-# REMOVE:  from app.parsers.class_diagram_parser import PlantUMLParser
-# REMOVE: from app.validators.validator_engine import ValidatorEngine
-from app.core.validation_engine import ValidationEngine  # ADD NEW ENGINE
+from app.core.validation_engine import ValidationEngine
 from app.scoring.defect_scorer import DefectScorer
 from app.scoring.fuzzy_risk_classifier import FuzzyRiskClassifier
 
 router = APIRouter(prefix="/api/diagram", tags=["Diagram Validation"])
 
 # Initialize components
-validation_engine = ValidationEngine()  # NEW ENGINE
+validation_engine = ValidationEngine()
 defect_scorer = DefectScorer()
 fuzzy_classifier = FuzzyRiskClassifier()
 
@@ -30,20 +28,20 @@ async def validate_diagram(request: ValidationRequest):
     {
         "diagram_content": "PlantUML text content",
         "diagram_name": "my_diagram.puml",
-        "diagram_type": "plantuml"
+        "diagram_type": "activity"
     }
     """
     try:
         # Map DiagramType enum to string for validation engine
         diagram_type_map = {
-            DiagramType.PLANTUML: 'class',  # PlantUML maps to class diagrams
-            DiagramType.SEQUENCE: 'sequence'
-            # Future: Add other mappings
+            DiagramType.PLANTUML: 'class',
+            DiagramType.SEQUENCE: 'sequence',
+            DiagramType.ACTIVITY: 'activity'
         }
 
         diagram_type_str = diagram_type_map.get(request.diagram_type, 'class')
 
-        # Use NEW validation engine
+        # Use validation engine
         result = validation_engine.validate(
             content=request.diagram_content,
             diagram_type=diagram_type_str
@@ -52,35 +50,67 @@ async def validate_diagram(request: ValidationRequest):
         diagram = result['diagram']
         violations = result['violations']
 
-        # Step 3: Calculate defect score
+        # Calculate defect score
         score_data = defect_scorer.calculate_score(violations)
 
-        # For class diagrams, calculate complexity
+        # Calculate metrics based on diagram type
         if diagram_type_str == 'class':
             complexity_data = defect_scorer.calculate_complexity(diagram)
             additional_metrics = defect_scorer.calculate_additional_metrics(diagram, violations)
-        else:
-            # Default metrics for non-class diagrams
-            complexity_data = {
-                'total_classes': 0,
-                'total_relationships': 0,
-                'total_attributes': 0,
-                'total_methods': 0,
-                'avg_methods_per_class': 0.0,
-                'complexity_score': 0.0
-            }
-            additional_metrics = {
-                'max_inheritance_depth': 0,
-                'orphaned_classes': 0
-            }
 
-        # Step 4: Fuzzy logic risk classification
+            metrics = MetricsResponse(
+                total_classes=complexity_data['total_classes'],
+                total_relationships=complexity_data['total_relationships'],
+                total_attributes=complexity_data['total_attributes'],
+                total_methods=complexity_data['total_methods'],
+                avg_methods_per_class=complexity_data['avg_methods_per_class'],
+                complexity_score=complexity_data['complexity_score']
+            )
+
+        elif diagram_type_str == 'activity':
+            # Activity diagram metrics
+            from app.schemas.activity_diagram_schema import NodeType
+
+            total_nodes = len(diagram.nodes)
+            total_actions = len([n for n in diagram.nodes if n.node_type == NodeType.ACTION])
+            total_decisions = len([n for n in diagram.nodes if n.node_type == NodeType.DECISION])
+            total_forks = len([n for n in diagram.nodes if n.node_type == NodeType.FORK])
+            total_joins = len([n for n in diagram.nodes if n.node_type == NodeType.JOIN])
+
+            # Cyclomatic complexity:  decisions + 1
+            cyclomatic = total_decisions + 1
+
+            # Complexity score for activity diagrams
+            complexity_score = (
+                    total_actions * 1.0 +
+                    total_decisions * 2.0 +
+                    total_forks * 1.5 +
+                    len(diagram.flows) * 0.5
+            )
+
+            metrics = MetricsResponse(
+                total_nodes=total_nodes,
+                total_actions=total_actions,
+                total_decisions=total_decisions,
+                total_forks=total_forks,
+                total_joins=total_joins,
+                cyclomatic_complexity=cyclomatic,
+                complexity_score=complexity_score
+            )
+
+        else:
+            # Default metrics for sequence or other diagrams
+            metrics = MetricsResponse(
+                complexity_score=len(violations) * 2.0
+            )
+
+        # Fuzzy logic risk classification
         risk_assessment = fuzzy_classifier.classify_risk(
             defect_score=score_data['total_score'],
-            complexity_score=complexity_data['complexity_score']
+            complexity_score=metrics.complexity_score
         )
 
-        # Step 5: Build response
+        # Build response
         validation_response = ValidationResponse(
             validation_id=str(uuid.uuid4()),
             diagram_name=request.diagram_name,
@@ -97,55 +127,31 @@ async def validate_diagram(request: ValidationRequest):
                 confidence=risk_assessment['confidence']
             ),
             violations=[
-                ViolationResponse(**v) for v in violations
+                ViolationResponse(
+                    id=v['id'],
+                    severity=v['severity'],
+                    category=v.get('category', 'general'),
+                    element=v['element'],
+                    description=v.get('message', v.get('description', '')),
+                    suggestion=v.get('suggestion', v.get('recommendation'))
+                ) for v in violations
             ],
-            metrics=MetricsResponse(
-                total_classes=complexity_data['total_classes'],
-                total_relationships=complexity_data['total_relationships'],
-                total_attributes=complexity_data['total_attributes'],
-                total_methods=complexity_data['total_methods'],
-                complexity_score=complexity_data['complexity_score'],
-                avg_methods_per_class=complexity_data['avg_methods_per_class'],
-                max_inheritance_depth=additional_metrics['max_inheritance_depth'],
-                orphaned_classes=additional_metrics['orphaned_classes']
-            )
+            metrics=metrics
         )
 
         return validation_response
 
     except ValueError as e:
-        raise HTTPException(status_code=400, detail=f"Parsing error: {str(e)}")
+        raise HTTPException(status_code=400, detail=str(e))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Internal error: {str(e)}")
+        raise HTTPException(status_code=500, detail=f"Internal server error: {str(e)}")
 
 
-@router.post("/validate/file")
-async def validate_diagram_file(file: UploadFile = File(...)):
-    """
-    Upload a . puml file for validation
-    """
-    try:
-        # Read file content
-        content = await file.read()
-        diagram_content = content.decode('utf-8')
-
-        # Create request
-        request = ValidationRequest(
-            diagram_content=diagram_content,
-            diagram_name=file.filename,
-            diagram_type=DiagramType.PLANTUML
-        )
-
-        # Reuse validation logic
-        return await validate_diagram(request)
-
-    except UnicodeDecodeError:
-        raise HTTPException(status_code=400, detail="File must be valid UTF-8 text")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"File processing error: {str(e)}")
-
-
-@router.get("/health")
-async def health_check():
-    """Health check endpoint"""
-    return {"status": "healthy", "service": "diagram-validation"}
+@router.get("/supported-types")
+async def get_supported_types():
+    """Get list of supported diagram types"""
+    from app.parsers.parser_factory import ParserFactory
+    return {
+        "supported_types": ParserFactory.supported_types(),
+        "description": "List of diagram types that can be validated"
+    }

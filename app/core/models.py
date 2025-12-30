@@ -1,58 +1,62 @@
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict
-from enum import Enum
+from typing import List, Optional
 from datetime import datetime
+from enum import Enum
 
 
 class DiagramType(str, Enum):
     PLANTUML = "plantuml"
     SEQUENCE = "sequence"
-    XMI = "xmi"
-    DRAWIO = "drawio"
-
-
-class SeverityLevel(str, Enum):
-    HIGH = "high"
-    MEDIUM = "medium"
-    LOW = "low"
+    ACTIVITY = "activity"
 
 
 class RiskLevel(str, Enum):
-    HIGH = "HIGH"
-    MEDIUM = "MEDIUM"
-    LOW = "LOW"
+    LOW = "low"
+    MEDIUM = "medium"
+    HIGH = "high"
+
+
+class ValidationRequest(BaseModel):
+    diagram_content: str = Field(..., description="PlantUML diagram content")
+    diagram_name: str = Field(..., description="Name of the diagram file")
+    diagram_type: DiagramType = Field(..., description="Type of diagram")
 
 
 class ViolationResponse(BaseModel):
     id: int
-    type: str
-    severity: SeverityLevel
-    element:  Optional[str] = None
-    message: str
-    recommendation: Optional[str] = None
-    line_number: Optional[int] = None
-
-
-class MetricsResponse(BaseModel):
-    total_classes: int
-    total_relationships: int
-    total_attributes: int
-    total_methods: int
-    complexity_score: float
-    avg_methods_per_class: float
-    max_inheritance_depth: int
-    orphaned_classes: int
+    severity: str
+    category: str
+    element: str
+    description: str
+    suggestion: Optional[str] = None
 
 
 class ValidationSummary(BaseModel):
     total_violations: int
-    high:  int
+    high: int
     medium: int
     low: int
-    defect_score: int
+    defect_score: float
     risk_level: RiskLevel
     risk_score: float
     confidence: float
+
+
+class MetricsResponse(BaseModel):
+    total_classes: Optional[int] = 0
+    total_relationships: Optional[int] = 0
+    total_attributes: Optional[int] = 0
+    total_methods: Optional[int] = 0
+    avg_methods_per_class: Optional[float] = 0.0
+    complexity_score: float
+
+    # Activity diagram specific metrics
+    total_nodes: Optional[int] = 0
+    total_actions: Optional[int] = 0
+    total_decisions: Optional[int] = 0
+    total_forks: Optional[int] = 0
+    total_joins: Optional[int] = 0
+    cyclomatic_complexity: Optional[int] = 0
 
 
 class ValidationResponse(BaseModel):
@@ -63,9 +67,3 @@ class ValidationResponse(BaseModel):
     summary: ValidationSummary
     violations: List[ViolationResponse]
     metrics: MetricsResponse
-
-
-class ValidationRequest(BaseModel):
-    diagram_content: str
-    diagram_name: str
-    diagram_type:  DiagramType = DiagramType.PLANTUML
