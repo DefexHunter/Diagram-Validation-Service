@@ -156,7 +156,7 @@ class ActivityDiagramTransformer(Transformer):
         return "Action"
 
     def action_stmt(self, items):
-        """Process action statement - extract the label text between :  and ;"""
+        """Process action statement - extract the label text between : and ;"""
         # items contains:  COLON token, text string, SEMICOLON token
         for item in items:
             if isinstance(item, str) and item.strip():
