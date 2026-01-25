@@ -2,7 +2,7 @@ from typing import List
 from app.parsers.base_parser import AbstractDiagramParser
 from app.parsers.class_diagram_parser import ClassDiagramParser
 from app.parsers.sequence_diagram_parser import SequenceDiagramParser
-from app. parsers.activity_diagram_parser import ActivityDiagramParser
+from app.parsers.activity_diagram_parser import ActivityDiagramParser
 from app.parsers.use_case_diagram_parser import UseCaseDiagramParser
 
 
@@ -13,12 +13,12 @@ class ParserFactory:
         'class': ClassDiagramParser,
         'sequence': SequenceDiagramParser,
         'activity': ActivityDiagramParser,
-        'usecase' : UseCaseDiagramParser,
+        'usecase': UseCaseDiagramParser,
     }
 
     @classmethod
     def create_parser(cls, diagram_type: str) -> AbstractDiagramParser:
-        parser_class = cls._parsers. get(diagram_type. lower())
+        parser_class = cls._parsers.get(diagram_type.lower())
         if not parser_class:
             raise ValueError(f"Unsupported diagram type: {diagram_type}")
         return parser_class()
