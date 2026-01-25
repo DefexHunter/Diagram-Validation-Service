@@ -1,10 +1,9 @@
 """
 Unit tests for use case diagram functionality
 """
-import pytest
 from app.schemas.use_case_diagram_schema import (
     UseCaseDiagram, Actor, UseCase, UseCaseRelationship,
-    ActorType, RelationType, SystemBoundary
+    ActorType, RelationType
 )
 from app.parsers.use_case_diagram_parser import UseCaseDiagramParser
 from app.core.validation_engine import ValidationEngine

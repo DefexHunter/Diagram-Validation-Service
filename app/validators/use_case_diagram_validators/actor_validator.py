@@ -1,5 +1,5 @@
 from app.validators.base_validator import AbstractValidator
-from app.schemas.use_case_diagram_schema import UseCaseDiagram, ActorType
+from app.schemas.use_case_diagram_schema import UseCaseDiagram
 from typing import List, Dict
 
 

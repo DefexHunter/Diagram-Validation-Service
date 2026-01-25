@@ -1,7 +1,6 @@
 """
 Real-world use case diagram tests with complex scenarios
 """
-import pytest
 from app.parsers.use_case_diagram_parser import UseCaseDiagramParser
 from app.core.validation_engine import ValidationEngine
 from app.schemas.use_case_diagram_schema import RelationType
@@ -267,7 +266,7 @@ class TestHealthcareSystem:
 
         # Validate
         engine = ValidationEngine()
-        result = engine.validate(content, 'usecase')
+        engine.validate(content, 'usecase')
 
         # Check complexity metrics
         assert len(diagram.relationships) >= 8
@@ -392,10 +391,10 @@ class TestEdgeCases:
         result = engine.validate(content, 'usecase')
 
         # Should detect circular dependency
-        circular_violations = [v for v in result['violations']
+        _circular_violations = [v for v in result['violations']
                                if 'circular' in v['description'].lower()]
         # Note: Only if networkx is available
-        # assert len(circular_violations) > 0 or True
+        # assert len(_circular_violations) > 0 or True
 
     def test_many_actors_warning(self):
         """Test warning for too many actors"""

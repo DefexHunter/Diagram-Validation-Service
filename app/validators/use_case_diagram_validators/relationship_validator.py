@@ -104,5 +104,6 @@ class RelationshipValidator(AbstractValidator):
                     description=f'Circular dependency detected in include/extend relationships',
                     suggestion='Remove circular dependencies to avoid infinite inclusion'
                 )
-        except:
+        except Exception:
+            # If cycle detection fails for any reason, skip this optional check
             pass

@@ -339,7 +339,7 @@ class TestFlowValidator:
         diagram = parser.parse(content)
 
         validator = SynchronizationValidator()
-        violations = validator.validate(diagram)
+        validator.validate(diagram)
 
         # Should detect fork/join balance issues if validator implements this
         # Adjust assertion based on your validator implementation

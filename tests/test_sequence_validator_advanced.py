@@ -1,6 +1,5 @@
-import pytest
 from app.schemas.sequence_diagram_schema import (
-    SequenceDiagram, Participant, Message, MessageType, Note
+    SequenceDiagram, Participant, Message, MessageType
 )
 from app.validators.sequence_diagram_validators.message_validator import MessageValidator
 from app.validators.sequence_diagram_validators.lifeline_validator import LifelineValidator
@@ -75,3 +74,4 @@ def test_return_message_pairing():
 
     # Properly paired messages should not create violations
     # Adjust based on your validator's return message pairing logic
+    assert len(violations) == 0

@@ -1,4 +1,4 @@
-from lark import Lark, Transformer, Token, Tree, v_args
+from lark import Lark, Transformer, Token
 from app.schemas.use_case_diagram_schema import (
     UseCaseDiagram, Actor, UseCase, UseCaseRelationship,
     ActorType, RelationType, SystemBoundary
