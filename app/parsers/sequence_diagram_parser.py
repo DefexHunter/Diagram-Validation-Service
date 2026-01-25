@@ -24,6 +24,7 @@ SEQUENCE_GRAMMAR = r"""
               | DEACTIVATE_KW NAME
 
     note: NOTE_KW position OF_KW NAME ":" label
+        | NOTE_KW position NAME ":" label
         | NOTE_KW OVER_KW NAME ":" label
 
     position: LEFT_KW | RIGHT_KW
