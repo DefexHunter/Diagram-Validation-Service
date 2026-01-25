@@ -1,4 +1,4 @@
-"""Use case diagram validators package"""
+"""Use case diagram validators"""
 
 from .actor_validator import ActorValidator
 from .use_case_validator import UseCaseValidator

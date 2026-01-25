@@ -203,17 +203,17 @@ class TestUseCaseParser:
         @startuml
         actor Customer
         actor Admin
-
+        
         usecase "Login" as UC1
         usecase "View Products" as UC2
         usecase "Place Order" as UC3
         usecase "Authenticate" as UC4
-
+        
         Customer --> UC1
         Customer --> UC2
         Customer --> UC3
         Admin --> UC1
-
+        
         UC1 ..> UC4 : <<include>>
         @enduml
         """
@@ -230,6 +230,7 @@ class TestUseCaseValidators:
 
     def test_actor_validator_unused_actor(self):
         """Test detection of unused actors"""
+        # Import directly from the submodule
         from app.validators.use_case_diagram_validators.actor_validator import ActorValidator
 
         diagram = UseCaseDiagram(
@@ -263,7 +264,6 @@ class TestUseCaseValidators:
         assert len(violations) > 0
         assert any("too short" in v['description'].lower() for v in violations)
 
-    # Line 266-282, replace with this:
     def test_actor_validator_duplicate(self):
         """Test detection of duplicate actors"""
         from app.validators.use_case_diagram_validators.actor_validator import ActorValidator
@@ -282,9 +282,7 @@ class TestUseCaseValidators:
 
         assert len(violations) > 0
         # Look for duplicate violation
-        dup_violations = [v for v in violations if
-                          "duplicate" in v['description'].lower() or "defined multiple times" in v[
-                              'description'].lower()]
+        dup_violations = [v for v in violations if "duplicate" in v['description'].lower() or "defined multiple times" in v['description'].lower()]
         assert len(dup_violations) > 0
 
     def test_usecase_validator_short_name(self):
@@ -385,11 +383,11 @@ class TestUseCaseIntegration:
         @startuml
         actor Customer
         actor Administrator
-
+        
         usecase "Login to System" as UC1
         usecase "View Products" as UC2
         usecase "Manage Users" as UC3
-
+        
         Customer --> UC1
         Customer --> UC2
         Administrator --> UC3

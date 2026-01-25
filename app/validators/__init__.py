@@ -1,11 +1,3 @@
-"""Use case diagram validators package"""
-
-from .actor_validator import ActorValidator
-from .use_case_validator import UseCaseValidator
-from .relationship_validator import RelationshipValidator
-
-__all__ = [
-    'ActorValidator',
-    'UseCaseValidator',
-    'RelationshipValidator'
-]
+"""Validators package - contains validators for all diagram types"""
+# This __init__.py should NOT import from subdirectories
+# Each subdirectory (use_case_diagram_validators, etc.) has its own __init__.py

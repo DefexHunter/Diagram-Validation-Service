@@ -23,8 +23,8 @@ class ValidatorFactory:
             'app.validators.activity_diagram_validators.completeness_validator.CompletenessValidator',
         ],
         'usecase': [
-            'app.validators.use_case_diagram_validators.use_case_validator.ActorValidator',
-            'app.validators.use_case_diagram_validators.actor_validator.UseCaseValidator',
+            'app.validators.use_case_diagram_validators.actor_validator.ActorValidator',
+            'app.validators.use_case_diagram_validators.use_case_validator.UseCaseValidator',
             'app.validators.use_case_diagram_validators.relationship_validator.RelationshipValidator',
         ],
     }
