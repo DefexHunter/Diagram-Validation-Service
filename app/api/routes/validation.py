@@ -36,7 +36,8 @@ async def validate_diagram(request: ValidationRequest):
         diagram_type_map = {
             DiagramType.PLANTUML: 'class',
             DiagramType.SEQUENCE: 'sequence',
-            DiagramType.ACTIVITY: 'activity'
+            DiagramType.ACTIVITY: 'activity',
+            DiagramType.USECASE: 'usecase'
         }
 
         diagram_type_str = diagram_type_map.get(request.diagram_type, 'class')
@@ -95,6 +96,25 @@ async def validate_diagram(request: ValidationRequest):
                 total_forks=total_forks,
                 total_joins=total_joins,
                 cyclomatic_complexity=cyclomatic,
+                complexity_score=complexity_score
+            )
+
+        elif diagram_type_str == 'usecase':
+            total_actors = len(diagram.actors)
+            total_usecases = len(diagram.use_cases)
+            total_relationships = len(diagram.relationships)
+
+            # Complexity score
+            complexity_score = (
+                    total_actors * 1.0 +
+                    total_usecases * 2.0 +
+                    total_relationships * 0.5
+            )
+
+            metrics = MetricsResponse(
+                total_actors=total_actors,
+                total_use_cases=total_usecases,
+                total_relationships=total_relationships,
                 complexity_score=complexity_score
             )
 
