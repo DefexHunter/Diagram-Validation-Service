@@ -21,7 +21,12 @@ USE_CASE_GRAMMAR = r"""
 
     relationship_stmt: rel_name arrow rel_name label?
 
-    arrow: "--|>" | "<|--" | "..>" | "<.." | "-->" | "<--" | ".." | "--"
+    arrow: GENERALIZATION_ARROW | DOTTED_ARROW | SOLID_ARROW | SIMPLE_ARROW
+
+    GENERALIZATION_ARROW.10: "--|>" | "<|--"
+    DOTTED_ARROW.9: "..>" | "<.." 
+    SOLID_ARROW.8: "-->" | "<--"
+    SIMPLE_ARROW.7: ".." | "--"
 
     label: ":" /[^\n]+/
 
@@ -99,23 +104,11 @@ class UseCaseTransformer(Transformer):
         target = items[2]
         label_text = items[3] if len(items) > 3 else None
 
-        # DEBUG: Print what we received
-        print(f"DEBUG relationship_stmt: arrow_str type={type(arrow_str)}, value={repr(arrow_str)}")
-
-        # Arrow might be a Tree - extract the actual string
-        if isinstance(arrow_str, Tree):
-            print(f"  Arrow is Tree, children={arrow_str.children}")
-            if arrow_str.children:
-                arrow_str = str(arrow_str.children[0])
-                print(f"  Extracted: {repr(arrow_str)}")
-
         # Resolve aliases to actual names
         source_resolved = self.alias_map.get(source, source)
         target_resolved = self.alias_map.get(target, target)
 
-        print(f"  Before mapping: arrow={repr(arrow_str)}")
         rel_type = self._map_relationship_type(arrow_str, label_text)
-        print(f"  After mapping: rel_type={rel_type.value}")
 
         relationship = UseCaseRelationship(
             source=source_resolved,
@@ -139,10 +132,11 @@ class UseCaseTransformer(Transformer):
         return self._extract_name(items)
 
     def arrow(self, items):
-        """Return arrow symbol as string - DON'T return a Tree"""
+        """Return arrow symbol as string"""
         if items and len(items) > 0:
             item = items[0]
             if isinstance(item, Token):
+                # The token value contains the actual arrow string
                 return str(item.value)
             return str(item)
         return "--"
@@ -189,38 +183,26 @@ class UseCaseTransformer(Transformer):
 
     def _map_relationship_type(self, arrow: Optional[str], label: Optional[str]) -> RelationType:
         """Map arrow and label to relationship type"""
-        print(f"    _map_relationship_type: arrow={repr(arrow)}, label={repr(label)}")
-
         # Check label first
         if label:
             label_lower = label.lower()
             if 'include' in label_lower:
-                print(f"    -> INCLUDE (from label)")
                 return RelationType.INCLUDE
             elif 'extend' in label_lower:
-                print(f"    -> EXTEND (from label)")
                 return RelationType.EXTEND
 
         # Map by arrow
         if arrow:
-            print(f"    Checking arrow: {repr(arrow)}")
-            print(f"    arrow == '--|>': {arrow == '--|>'}")
-            print(f"    arrow == '<|--': {arrow == '<|--'}")
-
             # Generalization arrows (inheritance)
             if arrow == '<|--' or arrow == '--|>':
-                print(f"    -> GENERALIZATION")
                 return RelationType.GENERALIZATION
             # Include/Extend (dotted arrows)
             elif arrow == '..>' or arrow == '<..' or arrow == '..':
-                print(f"    -> INCLUDE (from arrow)")
                 return RelationType.INCLUDE
             # Association (solid arrows)
             elif arrow == '-->' or arrow == '<--' or arrow == '--':
-                print(f"    -> ASSOCIATION (from arrow)")
                 return RelationType.ASSOCIATION
 
-        print(f"    -> ASSOCIATION (default)")
         return RelationType.ASSOCIATION
 
 
@@ -326,6 +308,16 @@ class UseCaseDiagramParser(AbstractDiagramParser):
                 lines.append(line)
                 continue
 
+            # Add this pattern BEFORE usecase_simple in the preprocessing:
+
+            # Handle: usecase "Name" (quoted, no alias)
+            usecase_quoted_simple = re.match(r'usecase\s+"([^"]+)"$', line, re.IGNORECASE)
+            if usecase_quoted_simple:
+                uc_name = usecase_quoted_simple.group(1)
+                line = f'usecase "{uc_name}"'
+                lines.append(line)
+                continue
+
             # Handle: usecase Name (single word without quotes)
             usecase_simple = re.match(r'usecase\s+(\w+)(?:\s+as\s+\w+)?$', line, re.IGNORECASE)
             if usecase_simple:
@@ -359,27 +351,27 @@ class UseCaseDiagramParser(AbstractDiagramParser):
                 continue
 
             # Handle relationships - with alias resolution
+            # IMPROVED: Better pattern for quoted strings with any characters
             rel_match = re.match(
-                r'^(["\w\s]+|"[^"]+")\s+(--\|>|<\|--|-->|<--|--|\.\.>|<\.\.|\.\.)\s+(["\w\s]+|"[^"]+)(?:\s*:\s*<<(\w+)>>)?$',
+                r'^("([^"]+)"|(\w+))\s+(--\|>|<\|--|-->|<--|--|\.\.>|<\.\.|\.\.)\s+("([^"]+)"|(\w+))(?:\s*:\s*<<(\w+)>>)?$',
                 line
             )
 
             if rel_match:
-                source_raw = rel_match.group(1).strip()
-                arrow = rel_match.group(2)
-                target_raw = rel_match.group(3).strip()
-                stereotype = rel_match.group(4)
+                # Extract source - either group 2 (quoted) or group 3 (unquoted)
+                source = rel_match.group(2) if rel_match.group(2) else rel_match.group(3)
+                arrow = rel_match.group(4)
+                # Extract target - either group 6 (quoted) or group 7 (unquoted)
+                target = rel_match.group(6) if rel_match.group(6) else rel_match.group(7)
+                stereotype = rel_match.group(8)
 
-                source = source_raw.strip('"').strip()
-                target = target_raw.strip('"').strip()
-
-                # Quote names if they have spaces
-                if ' ' in source:
+                # Quote names if they have spaces or special chars
+                if ' ' in source or any(c in source for c in '()-:'):
                     source_str = f'"{source}"'
                 else:
                     source_str = source
 
-                if ' ' in target:
+                if ' ' in target or any(c in target for c in '()-:'):
                     target_str = f'"{target}"'
                 else:
                     target_str = target
