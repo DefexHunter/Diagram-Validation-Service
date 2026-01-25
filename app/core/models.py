@@ -8,6 +8,7 @@ class DiagramType(str, Enum):
     PLANTUML = "plantuml"
     SEQUENCE = "sequence"
     ACTIVITY = "activity"
+    USECASE = "usecase"
 
 
 class RiskLevel(str, Enum):
@@ -57,6 +58,10 @@ class MetricsResponse(BaseModel):
     total_forks: Optional[int] = 0
     total_joins: Optional[int] = 0
     cyclomatic_complexity: Optional[int] = 0
+
+    # Use case diagram specific metrics
+    total_actors: Optional[int] = 0
+    total_use_cases: Optional[int] = 0
 
 
 class ValidationResponse(BaseModel):

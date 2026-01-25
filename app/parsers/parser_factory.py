@@ -3,6 +3,7 @@ from app.parsers.base_parser import AbstractDiagramParser
 from app.parsers.class_diagram_parser import ClassDiagramParser
 from app.parsers.sequence_diagram_parser import SequenceDiagramParser
 from app. parsers.activity_diagram_parser import ActivityDiagramParser
+from app.parsers.use_case_diagram_parser import UseCaseDiagramParser
 
 
 class ParserFactory:
@@ -12,6 +13,7 @@ class ParserFactory:
         'class': ClassDiagramParser,
         'sequence': SequenceDiagramParser,
         'activity': ActivityDiagramParser,
+        'usecase' : UseCaseDiagramParser,
     }
 
     @classmethod
