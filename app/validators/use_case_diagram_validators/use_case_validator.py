@@ -1,7 +1,6 @@
 from app.validators.base_validator import AbstractValidator
 from app.schemas.use_case_diagram_schema import UseCaseDiagram
 from typing import List, Dict
-import re
 
 
 class UseCaseValidator(AbstractValidator):
@@ -44,7 +43,8 @@ class UseCaseValidator(AbstractValidator):
             # Should start with a verb
             verbs = ['add', 'create', 'update', 'delete', 'view', 'search', 'validate',
                      'process', 'manage', 'generate', 'send', 'receive', 'login', 'logout',
-                     'register', 'submit', 'approve', 'reject', 'export', 'import']
+                     'register', 'submit', 'approve', 'reject', 'export', 'import', 'browse',
+                     'place', 'make', 'pay', 'apply', 'borrow', 'return', 'reserve']
 
             first_word = uc.name.split()[0].lower() if uc.name.split() else ''
             if first_word not in verbs and len(uc.name.split()) > 0:

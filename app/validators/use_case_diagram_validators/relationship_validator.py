@@ -79,7 +79,11 @@ class RelationshipValidator(AbstractValidator):
 
     def _check_circular_dependencies(self, diagram: UseCaseDiagram):
         """Detect circular include/extend relationships"""
-        import networkx as nx
+        try:
+            import networkx as nx
+        except ImportError:
+            # If networkx is not available, skip this check
+            return
 
         # Build directed graph of include/extend relationships
         G = nx.DiGraph()

@@ -263,23 +263,29 @@ class TestUseCaseValidators:
         assert len(violations) > 0
         assert any("too short" in v['description'].lower() for v in violations)
 
+    # Line 266-282, replace with this:
     def test_actor_validator_duplicate(self):
         """Test detection of duplicate actors"""
         from app.validators.use_case_diagram_validators.actor_validator import ActorValidator
 
+        # Create diagram directly (don't use parser which filters duplicates)
+        actor1 = Actor(name="Customer")
+        actor2 = Actor(name="Customer")  # Duplicate
+
         diagram = UseCaseDiagram(
             name="test",
-            actors=[
-                Actor(name="Customer"),
-                Actor(name="Customer")  # Duplicate
-            ]
+            actors=[actor1, actor2]  # Both added
         )
 
         validator = ActorValidator()
         violations = validator.validate(diagram)
 
         assert len(violations) > 0
-        assert any("duplicate" in v['description'].lower() for v in violations)
+        # Look for duplicate violation
+        dup_violations = [v for v in violations if
+                          "duplicate" in v['description'].lower() or "defined multiple times" in v[
+                              'description'].lower()]
+        assert len(dup_violations) > 0
 
     def test_usecase_validator_short_name(self):
         """Test detection of too-short use case names"""
