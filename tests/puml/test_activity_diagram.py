@@ -1,5 +1,4 @@
-import pytest
-from app.parsers.activity_diagram_parser import ActivityDiagramParser
+from app.parsers.puml.activity_diagram_parser import ActivityDiagramParser
 from app.validators.activity_diagram_validators.flow_validator import FlowValidator
 from app.validators.activity_diagram_validators.node_validator import NodeValidator
 from app.validators.activity_diagram_validators.synchronization_validator import SynchronizationValidator
@@ -449,7 +448,7 @@ class TestCompletenessValidator:
     def test_complexity_check(self):
         """Test complexity metrics"""
         from app.schemas.activity_diagram_schema import (
-            ActivityDiagram, Action, InitialNode, FinalNode
+            ActivityDiagram, InitialNode, FinalNode
         )
 
         # Create very simple diagram

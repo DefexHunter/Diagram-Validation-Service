@@ -1,7 +1,9 @@
-import pytest
-from app.parsers.sequence_diagram_parser import SequenceDiagramParser
-from app.schemas.sequence_diagram_schema import MessageType
-
+from app.schemas.sequence_diagram_schema import (
+    SequenceDiagram, Participant, Message, MessageType
+)
+from app.validators.sequence_diagram_validators.message_validator import MessageValidator
+from app.validators.sequence_diagram_validators.lifeline_validator import LifelineValidator
+from app.parsers.puml.sequence_diagram_parser import SequenceDiagramParser
 
 def test_simple_sequence_diagram():
     """Test parsing a simple sequence diagram"""
@@ -223,3 +225,152 @@ def test_microservices_authentication():
     # Check for HTTP-style messages
     message_labels = [m.label for m in diagram.messages]
     assert any('POST' in label or 'GET' in label for label in message_labels)
+
+def test_message_validator_empty_label():
+    """Test that messages without labels are caught"""
+    diagram = SequenceDiagram(
+        name="test",
+        participants=[
+            Participant(name="A"),
+            Participant(name="B")
+        ],
+        messages=[
+            Message(from_participant="A", to_participant="B", label="")
+        ]
+    )
+
+    validator = MessageValidator()
+    violations = validator.validate(diagram)
+
+    assert len(violations) > 0
+    assert any(v['type'] == 'message_naming' for v in violations)
+
+
+def test_message_validator_undefined_participant():
+    """Test dangling message detection"""
+    diagram = SequenceDiagram(
+        name="test",
+        participants=[
+            Participant(name="A")
+        ],
+        messages=[
+            Message(from_participant="A", to_participant="B", label="test")
+        ]
+    )
+
+    validator = MessageValidator()
+    violations = validator.validate(diagram)
+
+    assert len(violations) > 0
+    assert any(v['type'] == 'message_integrity' for v in violations)
+
+
+def test_lifeline_validator_unused_participant():
+    """Test unused participant detection"""
+    diagram = SequenceDiagram(
+        name="test",
+        participants=[
+            Participant(name="A"),
+            Participant(name="B"),
+            Participant(name="C")  # Unused
+        ],
+        messages=[
+            Message(from_participant="A", to_participant="B", label="test")
+        ]
+    )
+
+    validator = LifelineValidator()
+    violations = validator.validate(diagram)
+
+    assert len(violations) > 0
+    assert any(v['type'] == 'unused_participant' for v in violations)
+
+
+def test_lifeline_validator_duplicate_participant():
+    """Test duplicate participant detection"""
+    diagram = SequenceDiagram(
+        name="test",
+        participants=[
+            Participant(name="A"),
+            Participant(name="A")  # Duplicate
+        ],
+        messages=[]
+    )
+
+    validator = LifelineValidator()
+    violations = validator.validate(diagram)
+
+    assert len(violations) > 0
+    assert any(v['type'] == 'duplicate_participant' for v in violations)
+
+
+def test_complex_diagram_with_violations():
+    """Test complex diagram with multiple validation issues"""
+    diagram = SequenceDiagram(
+        name="complex_with_violations",
+        participants=[
+            Participant(name="A"),
+            Participant(name="B"),
+            Participant(name="C"),
+            Participant(name="D"),  # Unused
+            Participant(name="A"),  # Duplicate
+        ],
+        messages=[
+            Message(from_participant="A", to_participant="B", label="test1"),
+            Message(from_participant="B", to_participant="E", label="test2"),  # Undefined participant
+            Message(from_participant="A", to_participant="C", label=""),  # Empty label
+        ]
+    )
+
+    # Test message validator
+    message_validator = MessageValidator()
+    message_violations = message_validator.validate(diagram)
+
+    assert len(message_violations) >= 2  # Empty label + undefined participant
+
+    # Test lifeline validator
+    lifeline_validator = LifelineValidator()
+    lifeline_violations = lifeline_validator.validate(diagram)
+
+    assert len(lifeline_violations) >= 2  # Unused participant + duplicate
+
+
+def test_self_messages():
+    """Test messages from a participant to itself"""
+    diagram = SequenceDiagram(
+        name="self_message",
+        participants=[
+            Participant(name="Service")
+        ],
+        messages=[
+            Message(from_participant="Service", to_participant="Service", label="internal process")
+        ]
+    )
+
+    validator = MessageValidator()
+    violations = validator.validate(diagram)
+
+    # Self-messages should be valid
+    assert all(v['type'] != 'message_integrity' for v in violations)
+
+
+def test_return_message_pairing():
+    """Test that return messages should pair with request messages"""
+    diagram = SequenceDiagram(
+        name="return_pairing",
+        participants=[
+            Participant(name="A"),
+            Participant(name="B")
+        ],
+        messages=[
+            Message(from_participant="A", to_participant="B", label="request", message_type=MessageType.SYNC),
+            Message(from_participant="B", to_participant="A", label="response", message_type=MessageType.RETURN)
+        ]
+    )
+
+    validator = MessageValidator()
+    violations = validator.validate(diagram)
+
+    # Properly paired messages should not create violations
+    # Adjust based on your validator's return message pairing logic
+    assert len(violations) == 0
