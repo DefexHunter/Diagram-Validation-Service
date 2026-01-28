@@ -11,14 +11,14 @@ class ValidationEngine:
         self.parser_factory = ParserFactory()
         self.validator_factory = ValidatorFactory()
 
-    def validate(self, content: str, diagram_type: str) -> Dict:
+    def validate(self, content: str, diagram_type: str, format: str = 'plantuml') -> Dict:
         """Parse and validate diagram"""
 
-        # Step 1: Parse diagram
-        parser = self.parser_factory.create_parser(diagram_type)
+        # Step 1: Parse diagram with specified format
+        parser = self.parser_factory.create_parser(diagram_type, format)
         diagram = parser.parse(content)
 
-        # Step 2: Get appropriate validators
+        # Step 2: Get appropriate validators (format-independent!)
         validators = self.validator_factory.create_validators(diagram_type)
 
         # Step 3: Run all validators

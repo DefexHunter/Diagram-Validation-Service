@@ -1,5 +1,4 @@
-import pytest
-from app.parsers.sequence_diagram_parser import SequenceDiagramParser
+from app.parsers.puml.sequence_diagram_parser import SequenceDiagramParser
 from app.schemas.sequence_diagram_schema import MessageType
 
 

@@ -20,21 +20,22 @@ fuzzy_classifier = FuzzyRiskClassifier()
 
 
 @router.post("/validate", response_model=ValidationResponse)
-async def validate_diagram(request: ValidationRequest):
+def validate_diagram(request: ValidationRequest):
     """
     Validate a diagram and return comprehensive analysis
 
     Request body:
     {
-        "diagram_content": "PlantUML text content",
-        "diagram_name":  "my_diagram.puml",
-        "diagram_type": "activity"
+        "diagram_content": "Diagram text content (PlantUML or Mermaid)",
+        "diagram_name":  "my_diagram.mmd",
+        "diagram_type": "class",
+        "format": "mermaid"  # or "plantuml"
     }
     """
     try:
         # Map DiagramType enum to string for validation engine
         diagram_type_map = {
-            DiagramType.PLANTUML: 'class',
+            DiagramType.CLASS: 'class',
             DiagramType.SEQUENCE: 'sequence',
             DiagramType.ACTIVITY: 'activity',
             DiagramType.USECASE: 'usecase'
@@ -42,10 +43,14 @@ async def validate_diagram(request: ValidationRequest):
 
         diagram_type_str = diagram_type_map.get(request.diagram_type, 'class')
 
-        # Use validation engine
+        # Get format from request (defaults to plantuml)
+        format_str = request.format.value if hasattr(request, 'format') else 'plantuml'
+
+        # Use validation engine with format
         result = validation_engine.validate(
             content=request.diagram_content,
-            diagram_type=diagram_type_str
+            diagram_type=diagram_type_str,
+            format=format_str
         )
 
         diagram = result['diagram']

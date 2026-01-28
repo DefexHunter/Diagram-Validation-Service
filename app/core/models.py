@@ -2,10 +2,12 @@ from pydantic import BaseModel, Field
 from typing import List, Optional
 from datetime import datetime
 from enum import Enum
-
+class DiagramFormat(str, Enum):
+    PLANTUML = "plantuml"
+    MERMAID = "mermaid"
 
 class DiagramType(str, Enum):
-    PLANTUML = "plantuml"
+    CLASS = "class"
     SEQUENCE = "sequence"
     ACTIVITY = "activity"
     USECASE = "usecase"
@@ -18,9 +20,10 @@ class RiskLevel(str, Enum):
 
 
 class ValidationRequest(BaseModel):
-    diagram_content: str = Field(..., description="PlantUML diagram content")
+    diagram_content: str = Field(..., description="Diagram content")
     diagram_name: str = Field(..., description="Name of the diagram file")
     diagram_type: DiagramType = Field(..., description="Type of diagram")
+    format: DiagramFormat = Field(default=DiagramFormat.PLANTUML, description="Diagram format")  # NEW
 
 
 class ViolationResponse(BaseModel):

@@ -1,7 +1,7 @@
 """
 Real-world use case diagram tests with complex scenarios
 """
-from app.parsers.use_case_diagram_parser import UseCaseDiagramParser
+from app.parsers.puml.use_case_diagram_parser import UseCaseDiagramParser
 from app.core.validation_engine import ValidationEngine
 from app.schemas.use_case_diagram_schema import RelationType
 
