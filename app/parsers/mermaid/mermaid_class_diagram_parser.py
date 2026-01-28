@@ -1,3 +1,5 @@
+# app/parsers/mermaid/mermaid_class_diagram_parser.py
+
 from lark import Lark, Transformer, Token
 from app.schemas.class_diagram_schema import (
     Diagram, Class, Attribute, Method, Relationship,
@@ -5,65 +7,45 @@ from app.schemas.class_diagram_schema import (
 )
 from app.parsers.base_parser import AbstractDiagramParser
 from typing import List
-import re
 
 # Mermaid Class Diagram Grammar
 MERMAID_CLASS_GRAMMAR = r"""
-    start: statement+
+    start: statement*
 
-    statement: class_def
-             | relationship
-             | class_member
+    statement: diagram_directive
+             | relationship_stmt
+             | class_member_external
+             | class_decl
 
-    class_def: "classDiagram"                    -> classDiagram_directive
-             | "class" NAME                      -> simple_class
-             | "class" NAME "{" "}"              -> empty_class
-             | "class" NAME "~" NAME "~"         -> generic_class
-             | "class" NAME "{" member_block "}" -> class_with_members
+    diagram_directive: "classDiagram"
 
-    member_block: member+
+    class_decl: "class" NAME class_body?
 
-    member: visibility? type_prefix? NAME NAME  -> attribute_member
-          | visibility? NAME "(" params? ")" return_type? -> method_member
+    class_body: "{" class_member_internal* "}"
 
-    class_member: NAME ":" visibility? type_prefix? NAME NAME           -> standalone_attribute
-                | NAME ":" visibility? NAME "(" params? ")" return_type? -> standalone_method
+    class_member_internal: visibility? NAME "(" param_list ")" NAME?  -> method
+                         | visibility? NAME NAME                       -> attribute
 
-    relationship: NAME cardinality? arrow cardinality? NAME label?
+    class_member_external: NAME ":" visibility? NAME "(" param_list ")" NAME? -> external_method
+                         | NAME ":" visibility? NAME NAME                      -> external_attribute
 
-    arrow: INHERITANCE_ARROW | COMPOSITION_ARROW | AGGREGATION_ARROW 
-         | ASSOCIATION_ARROW | LINK_ARROW | DEPENDENCY_ARROW
+    relationship_stmt: NAME arrow NAME (":" label)?
 
-    cardinality: QUOTED_STRING
+    arrow: "<|--" | "--|>" | "*--" | "--*" | "o--" | "--o" 
+         | "-->" | "<--" | "..>" | "<.." | "--"
 
-    label: ":" LABEL_TEXT
+    param_list: (NAME NAME? ("," NAME NAME?)*)?
 
-    visibility: VISIBILITY_SYM
+    visibility: "+" | "-" | "#" | "~"
 
-    type_prefix: "~" | "$"  // ~ for generic, $ for static
-
-    return_type: ":" NAME
-               | NAME       // Mermaid allows both styles
-
-    params: param ("," param)*
-    param: NAME NAME?       // type name or just name
-
-    INHERITANCE_ARROW: "<|--" | "--|>"
-    COMPOSITION_ARROW: "*--" | "--*"
-    AGGREGATION_ARROW: "o--" | "--o"
-    ASSOCIATION_ARROW: "-->" | "<--"
-    LINK_ARROW: "--"
-    DEPENDENCY_ARROW: "..>" | "<.."
-
-    VISIBILITY_SYM: "+" | "-" | "#" | "~"
-
-    QUOTED_STRING: "\\"" /[^"]+/ "\\""
-    LABEL_TEXT: /[^\n]+/
     NAME: /[A-Za-z_][A-Za-z0-9_]*/
+    label: /[^\n]+/
+
+    COMMENT: /%%[^\n]*/
 
     %import common.WS
     %ignore WS
-    %ignore /%%[^\n]*/  // Mermaid comments
+    %ignore COMMENT
 """
 
 
@@ -72,16 +54,12 @@ class MermaidClassTransformer(Transformer):
 
     def __init__(self):
         super().__init__()
-        self.classes: List[Class] = []
-        self.relationships: List[Relationship] = []
-        self.current_class_name = None
-        self.class_dict = {}  # Track classes by name
+        self.class_dict = {}
+        self.relationships = []
 
     def reset(self):
-        self.classes = []
-        self.relationships = []
-        self.current_class_name = None
         self.class_dict = {}
+        self.relationships = []
 
     def start(self, items):
         return Diagram(
@@ -90,244 +68,260 @@ class MermaidClassTransformer(Transformer):
             relationships=self.relationships
         )
 
-    def classDiagram_directive(self, items):
-        """Ignore classDiagram keyword"""
+    def diagram_directive(self, items):
         return None
 
-    def simple_class(self, items):
-        """class ClassName"""
-        class_name = str(items[0])
-        self._ensure_class(class_name)
-        return None
+    def class_decl(self, items):
+        """Parse: class ClassName { members }"""
+        class_name = None
+        members = []
 
-    def empty_class(self, items):
-        """class ClassName {}"""
-        class_name = str(items[0])
-        self._ensure_class(class_name)
-        return None
+        for item in items:
+            if isinstance(item, Token) and item.type == 'NAME':
+                class_name = str(item)
+                break
 
-    def generic_class(self, items):
-        """class ClassName~T~"""
-        class_name = str(items[0]) + "~" + str(items[1]) + "~"
-        self._ensure_class(class_name)
-        return None
+        # Collect members
+        for item in items:
+            if isinstance(item, list):
+                members.extend(item)
+            elif isinstance(item, (Attribute, Method)):
+                members.append(item)
 
-    def class_with_members(self, items):
-        """class ClassName { members }"""
-        class_name = str(items[0])
-        self.current_class_name = class_name
-        self._ensure_class(class_name)
-
-        # Members are processed by member_block
-        members = items[1] if len(items) > 1 else []
-        if members:
+        if class_name:
+            self._ensure_class(class_name)
             for member in members:
                 if isinstance(member, Attribute):
                     self.class_dict[class_name].attributes.append(member)
                 elif isinstance(member, Method):
                     self.class_dict[class_name].methods.append(member)
 
-        self.current_class_name = None
         return None
 
-    def member_block(self, items):
-        """Return list of members"""
+    def class_body(self, items):
         return [item for item in items if item is not None]
 
-    def attribute_member(self, items):
-        """Parse attribute inside class block"""
+    def attribute(self, items):
+        """Parse: [+/-/#/~] type name"""
         visibility = Visibility.PUBLIC
-        type_name = None
-        attr_name = None
-        is_static = False
+        names = []
 
         for item in items:
             if isinstance(item, Token):
-                if item.type == 'VISIBILITY_SYM':
-                    visibility = self._parse_visibility(str(item))
+                token_value = str(item)
+                if token_value in ['+', '-', '#', '~']:
+                    visibility = self._str_to_visibility(token_value)
                 elif item.type == 'NAME':
-                    if type_name is None:
-                        type_name = str(item)
-                    else:
-                        attr_name = str(item)
-            elif isinstance(item, str):
-                if item == '$':
-                    is_static = True
+                    names.append(token_value)
 
-        return Attribute(
-            name=attr_name or "unknown",
-            type=type_name or "unknown",
-            visibility=visibility
-        )
+        type_name = names[0] if len(names) > 0 else "unknown"
+        attr_name = names[1] if len(names) > 1 else "unknown"
 
-    def method_member(self, items):
-        """Parse method inside class block"""
+        return Attribute(name=attr_name, type=type_name, visibility=visibility)
+
+    def method(self, items):
+        """Parse: [+/-/#/~] name(params) returnType"""
         visibility = Visibility.PUBLIC
-        method_name = None
-        return_type = None
+        method_name = "unknown"
+        return_type = "void"
         params = []
+        names = []
 
         for item in items:
             if isinstance(item, Token):
-                if item.type == 'VISIBILITY_SYM':
-                    visibility = self._parse_visibility(str(item))
+                token_value = str(item)
+                if token_value in ['+', '-', '#', '~']:
+                    visibility = self._str_to_visibility(token_value)
                 elif item.type == 'NAME':
-                    if method_name is None:
-                        method_name = str(item)
-                    else:
-                        return_type = str(item)
+                    names.append(token_value)
             elif isinstance(item, list):
                 params = item
+
+        if len(names) > 0:
+            method_name = names[0]
+        if len(names) > 1:
+            return_type = names[-1]
 
         return Method(
-            name=method_name or "unknown",
+            name=method_name,
             parameters=params,
-            return_type=return_type or "void",
+            return_type=return_type,
             visibility=visibility
         )
 
-    def standalone_attribute(self, items):
-        """ClassName : +int count"""
-        class_name = str(items[0])
-        self._ensure_class(class_name)
-
+    def external_attribute(self, items):
+        """Parse: ClassName : [+/-/#/~] type name"""
+        class_name = None
         visibility = Visibility.PUBLIC
-        type_name = None
-        attr_name = None
+        names = []
 
-        for item in items[1:]:
+        for item in items:
             if isinstance(item, Token):
-                if item.type == 'VISIBILITY_SYM':
-                    visibility = self._parse_visibility(str(item))
+                token_value = str(item)
+                if token_value in ['+', '-', '#', '~']:
+                    visibility = self._str_to_visibility(token_value)
                 elif item.type == 'NAME':
-                    if type_name is None:
-                        type_name = str(item)
-                    else:
-                        attr_name = str(item)
+                    names.append(token_value)
 
-        attr = Attribute(
-            name=attr_name or "unknown",
-            type=type_name or "unknown",
-            visibility=visibility
-        )
+        if len(names) >= 3:
+            class_name = names[0]
+            type_name = names[1]
+            attr_name = names[2]
+        elif len(names) >= 2:
+            class_name = names[0]
+            attr_name = names[1]
+            type_name = "unknown"
+        else:
+            return None
 
-        self.class_dict[class_name].attributes.append(attr)
+        if class_name:
+            self._ensure_class(class_name)
+            attr = Attribute(name=attr_name, type=type_name, visibility=visibility)
+            self.class_dict[class_name].attributes.append(attr)
+
         return None
 
-    def standalone_method(self, items):
-        """ClassName : +getCount() int"""
-        class_name = str(items[0])
-        self._ensure_class(class_name)
-
+    def external_method(self, items):
+        """Parse: ClassName : [+/-/#/~] name(params) returnType"""
+        class_name = None
         visibility = Visibility.PUBLIC
-        method_name = None
-        return_type = None
+        method_name = "unknown"
+        return_type = "void"
         params = []
+        names = []
 
-        for item in items[1:]:
+        for item in items:
             if isinstance(item, Token):
-                if item.type == 'VISIBILITY_SYM':
-                    visibility = self._parse_visibility(str(item))
+                token_value = str(item)
+                if token_value in ['+', '-', '#', '~']:
+                    visibility = self._str_to_visibility(token_value)
                 elif item.type == 'NAME':
-                    if method_name is None:
-                        method_name = str(item)
-                    else:
-                        return_type = str(item)
+                    names.append(token_value)
             elif isinstance(item, list):
                 params = item
 
-        method = Method(
-            name=method_name or "unknown",
-            parameters=params,
-            return_type=return_type or "void",
-            visibility=visibility
-        )
+        if len(names) >= 2:
+            class_name = names[0]
+            method_name = names[1]
+        if len(names) >= 3:
+            return_type = names[2]
 
-        self.class_dict[class_name].methods.append(method)
+        if class_name:
+            self._ensure_class(class_name)
+            method = Method(
+                name=method_name,
+                parameters=params,
+                return_type=return_type,
+                visibility=visibility
+            )
+            self.class_dict[class_name].methods.append(method)
+
         return None
 
-    def relationship(self, items):
-        """Parse relationship between classes"""
-        source = str(items[0])
+    def param_list(self, items):
+        """Parse parameters"""
+        params = []
+        current_type = None
+
+        for item in items:
+            if isinstance(item, Token) and item.type == 'NAME':
+                name = str(item)
+                if current_type is None:
+                    current_type = name
+                else:
+                    params.append(f"{current_type} {name}")
+                    current_type = None
+
+        if current_type:
+            params.append(current_type)
+
+        return params
+
+    def relationship_stmt(self, items):
+        """Parse: ClassName arrow ClassName [: label]"""
+        source = None
         target = None
         arrow_type = None
-        label = None
+        label_text = None
 
-        self._ensure_class(source)
-
-        for item in items[1:]:
+        for item in items:
             if isinstance(item, Token):
-                if item.type in ['INHERITANCE_ARROW', 'COMPOSITION_ARROW', 'AGGREGATION_ARROW',
-                                 'ASSOCIATION_ARROW', 'LINK_ARROW', 'DEPENDENCY_ARROW']:
-                    arrow_type = str(item)
-                elif item.type == 'NAME':
-                    target = str(item)
-                elif item.type == 'LABEL_TEXT':
-                    label = str(item)
+                if item.type == 'NAME':
+                    if source is None:
+                        source = str(item)
+                    else:
+                        target = str(item)
+                else:
+                    # Arrow or label
+                    token_value = str(item)
+                    if arrow_type is None and token_value in ['<|--', '--|>', '*--', '--*', 'o--', '--o', '-->', '<--',
+                                                              '..>', '<..', '--']:
+                        arrow_type = token_value
+                    else:
+                        label_text = token_value
 
-        if target:
+        if source and target:
+            self._ensure_class(source)
             self._ensure_class(target)
-            rel_type = self._parse_relationship_type(arrow_type)
+
+            rel_type = self._arrow_to_relationship_type(arrow_type)
 
             rel = Relationship(
                 source=source,
                 target=target,
                 type=rel_type,
-                label=label
+                label=label_text
             )
             self.relationships.append(rel)
 
         return None
 
     def _ensure_class(self, class_name: str):
-        """Create class if it doesn't exist"""
         if class_name not in self.class_dict:
-            cls = Class(
+            self.class_dict[class_name] = Class(
                 name=class_name,
                 attributes=[],
                 methods=[],
                 is_abstract=False,
                 is_interface=False
             )
-            self.class_dict[class_name] = cls
 
-    def _parse_visibility(self, symbol: str) -> Visibility:
+    def _str_to_visibility(self, vis_str: str) -> Visibility:
         mapping = {
-            '+': Visibility.PUBLIC,
-            '-': Visibility.PRIVATE,
-            '#': Visibility.PROTECTED,
-            '~': Visibility.PACKAGE
+            "+": Visibility.PUBLIC,
+            "-": Visibility.PRIVATE,
+            "#": Visibility.PROTECTED,
+            "~": Visibility.PACKAGE
         }
-        return mapping.get(symbol, Visibility.PUBLIC)
+        return mapping.get(vis_str, Visibility.PUBLIC)
 
-    def _parse_relationship_type(self, arrow: str) -> RelationshipType:
-        """Map Mermaid arrows to relationship types"""
+    def _arrow_to_relationship_type(self, arrow_str: str) -> RelationshipType:
         mapping = {
-            '<|--': RelationshipType.INHERITANCE,
-            '--|>': RelationshipType.INHERITANCE,
-            '*--': RelationshipType.COMPOSITION,
-            '--*': RelationshipType.COMPOSITION,
-            'o--': RelationshipType.AGGREGATION,
-            '--o': RelationshipType.AGGREGATION,
-            '-->': RelationshipType.ASSOCIATION,
-            '<--': RelationshipType.ASSOCIATION,
-            '--': RelationshipType.ASSOCIATION,
-            '..>': RelationshipType.DEPENDENCY,
-            '<..': RelationshipType.DEPENDENCY,
+            "<|--": RelationshipType.INHERITANCE,
+            "--|>": RelationshipType.INHERITANCE,
+            "*--": RelationshipType.COMPOSITION,
+            "--*": RelationshipType.COMPOSITION,
+            "o--": RelationshipType.AGGREGATION,
+            "--o": RelationshipType.AGGREGATION,
+            "-->": RelationshipType.ASSOCIATION,
+            "<--": RelationshipType.ASSOCIATION,
+            "..>": RelationshipType.DEPENDENCY,
+            "<..": RelationshipType.DEPENDENCY,
+            "--": RelationshipType.ASSOCIATION
         }
-        return mapping.get(arrow, RelationshipType.ASSOCIATION)
+        return mapping.get(arrow_str, RelationshipType.ASSOCIATION)
 
 
 class MermaidClassDiagramParser(AbstractDiagramParser):
     """Parser for Mermaid class diagrams"""
 
     def __init__(self):
-        self.parser = Lark(MERMAID_CLASS_GRAMMAR, start='start', parser='lalr')
+        # Use Earley parser - handles ambiguous grammars better
+        self.parser = Lark(MERMAID_CLASS_GRAMMAR, start='start', parser='earley')
         self.transformer = MermaidClassTransformer()
 
     def parse(self, content: str) -> Diagram:
         """Parse Mermaid class diagram content"""
-        # Clean content
         content = self._preprocess(content)
 
         try:
@@ -336,14 +330,16 @@ class MermaidClassDiagramParser(AbstractDiagramParser):
             diagram = self.transformer.transform(tree)
             return diagram
         except Exception as e:
+            import traceback
+            traceback.print_exc()
             raise ValueError(f"Failed to parse Mermaid class diagram: {str(e)}")
 
     def _preprocess(self, content: str) -> str:
         """Clean up Mermaid content"""
-        # Remove extra whitespace
+        # Remove leading/trailing whitespace from each line
         lines = [line.strip() for line in content.split('\n')]
         # Remove empty lines
-        lines = [line for line in lines if line and not line.startswith('%%')]
+        lines = [line for line in lines if line]
         return '\n'.join(lines)
 
     def supports_diagram_type(self, diagram_type: str) -> bool:
