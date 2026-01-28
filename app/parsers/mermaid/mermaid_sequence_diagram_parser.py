@@ -6,10 +6,6 @@ from app.schemas.sequence_diagram_schema import (
     SequenceDiagram, Participant, Message, MessageType,
     ActivationBox, Note
 )
-from typing import List
-import re
-
-# Mermaid Sequence Diagram Grammar
 MERMAID_SEQUENCE_GRAMMAR = r"""
     start: statement*
 
@@ -23,38 +19,51 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
 
     diagram_directive: "sequenceDiagram"
 
-    participant_stmt: "participant" NAME
-                    | "participant" NAME "as" QUOTED_TEXT
-                    | "actor" NAME
-                    | "actor" NAME "as" QUOTED_TEXT
+    participant_stmt: PARTICIPANT_KW NAME (AS_KW quoted_text)?
+                    | ACTOR_KW NAME (AS_KW quoted_text)?
 
     message_stmt: NAME arrow NAME ":" message_text
                 | NAME arrow NAME
 
     arrow: ARROW_TOKEN
-    ARROW_TOKEN: "->>" | "-->>" | "-->" | "->>" | "-)" | "--)" | "-x" | "--x" | "->+" | "-->+" | "->>+" | "-->>+" | "->-" | "-->-" | "->>-" | "-->>-"
+    ARROW_TOKEN: "-->>+" | "-->>-" | "-->>" | "->>+" | "->>-" | "->>" 
+               | "-->+" | "-->-" | "-->" | "->+" | "->-" | "->" 
+               | "--)" | "--x" | "-)" | "-x"
 
-    activation_stmt: "activate" NAME
-                   | "deactivate" NAME
+    activation_stmt: ACTIVATE_KW NAME
+                   | DEACTIVATE_KW NAME
 
-    note_stmt: "Note" note_position NAME ":" note_text
-             | "Note" "over" NAME "," NAME ":" note_text
-             | "Note" "over" NAME ":" note_text
+    note_stmt: NOTE_KW note_position NAME ":" message_text
+             | NOTE_KW OVER_KW NAME "," NAME ":" message_text
+             | NOTE_KW OVER_KW NAME ":" message_text
 
-    note_position: "left of" | "right of"
+    note_position: LEFT_OF_KW | RIGHT_OF_KW
 
-    loop_stmt: "loop" loop_text statement* "end"
-    alt_stmt: "alt" alt_text statement* "else" statement* "end"
-              | "alt" alt_text statement* "end"
+    loop_stmt: LOOP_KW loop_text statement* END_KW
 
-    message_text: MESSAGE_TEXT
-    note_text: MESSAGE_TEXT
-    loop_text: MESSAGE_TEXT
-    alt_text: MESSAGE_TEXT
+    alt_stmt: ALT_KW alt_text statement* ELSE_KW statement* END_KW
+            | ALT_KW alt_text statement* END_KW
+
+    message_text: /.+/
+    quoted_text: /.+/
+    loop_text: /.+/
+    alt_text: /.+/
+
+    PARTICIPANT_KW: "participant"
+    ACTOR_KW: "actor"
+    AS_KW: "as"
+    ACTIVATE_KW: "activate"
+    DEACTIVATE_KW: "deactivate"
+    NOTE_KW: "Note"
+    OVER_KW: "over"
+    LEFT_OF_KW: "left" "of"
+    RIGHT_OF_KW: "right" "of"
+    LOOP_KW: "loop"
+    ALT_KW: "alt"
+    ELSE_KW: "else"
+    END_KW: "end"
 
     NAME: /[A-Za-z_][A-Za-z0-9_]*/
-    QUOTED_TEXT: /[^\n]+/
-    MESSAGE_TEXT: /[^\n]+/
 
     COMMENT: /%%[^\n]*/
 
@@ -95,23 +104,24 @@ class MermaidSequenceTransformer(Transformer):
         return None
 
     def participant_stmt(self, items):
-        """Parse: participant Alice or participant A as Alice"""
+        """Parse: participant Alice or actor Bob as Alice Smith"""
         name = None
         alias = None
         stereotype = "participant"
 
         for item in items:
             if isinstance(item, Token):
-                if item.type == 'NAME':
-                    if name is None:
-                        name = str(item)
-                elif item.type == 'QUOTED_TEXT':
-                    alias = str(item)
-            elif isinstance(item, str):
-                if item == "actor":
+                if item.type == 'ACTOR_KW':
                     stereotype = "actor"
+                elif item.type == 'PARTICIPANT_KW':
+                    stereotype = "participant"
+                elif item.type == 'NAME':
+                    name = str(item)
+            elif isinstance(item, str):
+                # Quoted text from quoted_text rule
+                alias = item.strip()
 
-        # Auto-create participant if doesn't exist
+        # Create participant if doesn't exist
         if name and not any(p.name == name for p in self.participants):
             participant = Participant(
                 name=name,
@@ -123,7 +133,7 @@ class MermaidSequenceTransformer(Transformer):
         return None
 
     def message_stmt(self, items):
-        """Parse: Alice->>Bob: Hello"""
+        """Parse: Alice->>Bob: Hello or Alice->>Bob"""
         from_participant = None
         to_participant = None
         arrow_type = None
@@ -137,14 +147,13 @@ class MermaidSequenceTransformer(Transformer):
                     else:
                         to_participant = str(item)
             elif isinstance(item, str):
-                # Arrow from arrow() method
+                # Arrow or message text
                 if arrow_type is None:
                     arrow_type = item
                 else:
-                    # Message text
-                    label = item
+                    label = item.strip()
 
-        # Auto-create participants if they don't exist
+        # Auto-create participants
         if from_participant:
             self._ensure_participant(from_participant)
         if to_participant:
@@ -176,6 +185,12 @@ class MermaidSequenceTransformer(Transformer):
             return str(items[0]).strip()
         return ""
 
+    def quoted_text(self, items):
+        """Extract quoted text"""
+        if items and isinstance(items[0], Token):
+            return str(items[0]).strip()
+        return ""
+
     def activation_stmt(self, items):
         """Parse: activate Alice or deactivate Alice"""
         participant = None
@@ -183,10 +198,9 @@ class MermaidSequenceTransformer(Transformer):
 
         for item in items:
             if isinstance(item, Token):
-                token_value = str(item)
-                if token_value == "activate":
+                if item.type == 'ACTIVATE_KW':
                     is_activate = True
-                elif token_value == "deactivate":
+                elif item.type == 'DEACTIVATE_KW':
                     is_activate = False
                 elif item.type == 'NAME':
                     participant = str(item)
@@ -202,66 +216,36 @@ class MermaidSequenceTransformer(Transformer):
         return None
 
     def note_stmt(self, items):
-        """Parse: Note right of Alice: Important note"""
+        """Parse all note variations"""
         position = "right"
         participant = None
         content = ""
 
-        i = 0
-        while i < len(items):
-            item = items[i]
+        for item in items:
             if isinstance(item, Token):
-                if item.type == 'NAME':
-                    participant = str(item)
-            elif isinstance(item, str):
-                if "left" in item:
+                if item.type == 'LEFT_OF_KW':
                     position = "left"
-                elif "right" in item:
+                elif item.type == 'RIGHT_OF_KW':
                     position = "right"
-                elif "over" in item:
+                elif item.type == 'OVER_KW':
                     position = "over"
-                else:
-                    content = item
-            i += 1
+                elif item.type == 'NAME':
+                    if participant is None:
+                        participant = str(item)
+            elif isinstance(item, str):
+                content = item.strip()
 
         note = Note(
             content=content,
             position=position,
             participant=participant
         )
-
         self.notes.append(note)
         return None
 
     def note_position(self, items):
         """Extract note position"""
-        if items:
-            return " ".join(str(item) for item in items)
-        return "right"
-
-    def note_text(self, items):
-        """Extract note text"""
-        if items and isinstance(items[0], Token):
-            return str(items[0]).strip()
-        return ""
-
-    def loop_stmt(self, items):
-        """Parse loop - for now just skip"""
-        return None
-
-    def alt_stmt(self, items):
-        """Parse alt/else - for now just skip"""
-        return None
-
-    def loop_text(self, items):
-        if items and isinstance(items[0], Token):
-            return str(items[0]).strip()
-        return ""
-
-    def alt_text(self, items):
-        if items and isinstance(items[0], Token):
-            return str(items[0]).strip()
-        return ""
+        return None  # Handled directly in note_stmt
 
     def _ensure_participant(self, name: str):
         """Create participant if doesn't exist"""
@@ -278,25 +262,32 @@ class MermaidSequenceTransformer(Transformer):
         if not arrow:
             return MessageType.SYNC
 
-        # Mermaid arrow mappings
         mapping = {
-            '->': MessageType.SYNC,
+            # Async arrows
             '->>': MessageType.ASYNC,
+            '-->>': MessageType.ASYNC,
+            '->>+': MessageType.ASYNC,
+            '-->>+': MessageType.ASYNC,
+            '->>-': MessageType.ASYNC,
+            '-->>-': MessageType.ASYNC,
+
+            # Sync arrows
+            '->': MessageType.SYNC,
+            '->+': MessageType.SYNC,
+            '->-': MessageType.SYNC,
+
+            # Return arrows
             '-->': MessageType.RETURN,
-            '-->>': MessageType.RETURN,
+            '-->+': MessageType.RETURN,
+            '-->-': MessageType.RETURN,
+
+            # Open/close arrows
             '-)': MessageType.ASYNC,
             '--)': MessageType.RETURN,
+
+            # Destroy arrows
             '-x': MessageType.DESTROY,
             '--x': MessageType.DESTROY,
-            # Activation arrows
-            '->+': MessageType.SYNC,
-            '-->+': MessageType.RETURN,
-            '->>+': MessageType.ASYNC,
-            '-->>+': MessageType.RETURN,
-            '->-': MessageType.SYNC,
-            '-->-': MessageType.RETURN,
-            '->>-': MessageType.ASYNC,
-            '-->>-': MessageType.RETURN,
         }
         return mapping.get(arrow, MessageType.SYNC)
 

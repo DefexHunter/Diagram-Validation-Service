@@ -53,6 +53,17 @@ class TestRealWorldEcommerce:
         parser = MermaidSequenceDiagramParser()
         diagram = parser.parse(content)
 
+        # DEBUG
+        print(f"\nTotal messages: {len(diagram.messages)}")
+        for m in diagram.messages:
+            print(f"  {m.from_participant} -> {m.to_participant}: '{m.label}' (type: {m.message_type})")
+
+        sync_messages = [m for m in diagram.messages if m.message_type == MessageType.SYNC]
+        return_messages = [m for m in diagram.messages if m.message_type == MessageType.RETURN]
+
+        print(f"\nSync messages: {len(sync_messages)}")
+        print(f"Return messages: {len(return_messages)}")
+
         # Verify participants
         assert len(diagram.participants) >= 7, f"Expected at least 7 participants, got {len(diagram.participants)}"
 
