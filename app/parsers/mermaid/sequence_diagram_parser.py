@@ -1,4 +1,4 @@
-# app/parsers/mermaid/mermaid_sequence_diagram_parser.py
+# app/parsers/mermaid/sequence_diagram_parser.py
 
 from lark import Lark, Transformer, Token
 from app.parsers.base_parser import AbstractDiagramParser

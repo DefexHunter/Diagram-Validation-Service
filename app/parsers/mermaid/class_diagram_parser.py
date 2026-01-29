@@ -1,4 +1,4 @@
-# app/parsers/mermaid/mermaid_class_diagram_parser.py
+# app/parsers/mermaid/class_diagram_parser.py
 
 from lark import Lark, Transformer, Token, v_args
 from app.schemas.class_diagram_schema import (
