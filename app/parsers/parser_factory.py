@@ -5,6 +5,7 @@ from app.parsers.puml.sequence_diagram_parser import SequenceDiagramParser
 from app.parsers.puml.activity_diagram_parser import ActivityDiagramParser
 from app.parsers.puml.use_case_diagram_parser import UseCaseDiagramParser
 from app.parsers.mermaid.mermaid_class_diagram_parser import MermaidClassDiagramParser
+from app.parsers.mermaid.mermaid_sequence_diagram_parser import MermaidSequenceDiagramParser
 
 
 class ParserFactory:
@@ -20,7 +21,7 @@ class ParserFactory:
 
         # Mermaid parsers
         ('class', 'mermaid'): MermaidClassDiagramParser,
-        # ('sequence', 'mermaid'): MermaidSequenceDiagramParser,
+        ('sequence', 'mermaid'): MermaidSequenceDiagramParser,
         # ('activity', 'mermaid'): MermaidActivityDiagramParser,
         # ('usecase', 'mermaid'): MermaidUseCaseDiagramParser,
     }
