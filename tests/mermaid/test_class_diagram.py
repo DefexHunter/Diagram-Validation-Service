@@ -2,7 +2,7 @@
 
 import pytest
 import time
-from app.parsers.mermaid.mermaid_class_diagram_parser import MermaidClassDiagramParser
+from app.parsers.mermaid.class_diagram_parser import MermaidClassDiagramParser
 from app.core.validation_engine import ValidationEngine
 from app.schemas.class_diagram_schema import RelationshipType
 

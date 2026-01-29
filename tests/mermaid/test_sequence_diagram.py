@@ -1,7 +1,7 @@
 # tests/mermaid/test_mermaid_sequence_production_ready.py
 
 import pytest
-from app.parsers.mermaid.mermaid_sequence_diagram_parser import MermaidSequenceDiagramParser
+from app.parsers.mermaid.sequence_diagram_parser import MermaidSequenceDiagramParser
 from app.core.validation_engine import ValidationEngine
 from app.schemas.sequence_diagram_schema import MessageType
 

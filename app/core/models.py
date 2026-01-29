@@ -23,7 +23,7 @@ class ValidationRequest(BaseModel):
     diagram_content: str = Field(..., description="Diagram content")
     diagram_name: str = Field(..., description="Name of the diagram file")
     diagram_type: DiagramType = Field(..., description="Type of diagram")
-    format: DiagramFormat = Field(default=DiagramFormat.PLANTUML, description="Diagram format")  # NEW
+    format: DiagramFormat = Field(default=DiagramFormat.PLANTUML, description="Diagram format")
 
 
 class ViolationResponse(BaseModel):
