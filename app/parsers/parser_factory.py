@@ -8,6 +8,10 @@ from app.parsers.mermaid.class_diagram_parser import MermaidClassDiagramParser
 from app.parsers.mermaid.sequence_diagram_parser import MermaidSequenceDiagramParser
 from app.parsers.mermaid.activity_diagram_parser import MermaidActivityDiagramParser
 from app.parsers.mermaid.use_case_diagram_parser import MermaidUseCaseDiagramParser
+from app.parsers.xmi.class_diagram_parser import XMIClassDiagramParser
+from app.parsers.xmi.sequence_diagram_parser import XMISequenceDiagramParser
+from app.parsers.xmi.activity_diagram_parser import XMIActivityDiagramParser
+from app.parsers.xmi.use_case_diagram_parser import XMIUseCaseDiagramParser
 
 class ParserFactory:
     """Factory to create appropriate parser based on diagram type AND format"""
@@ -25,6 +29,12 @@ class ParserFactory:
         ('sequence', 'mermaid'): MermaidSequenceDiagramParser,
         ('activity', 'mermaid'): MermaidActivityDiagramParser,
         ('usecase', 'mermaid'): MermaidUseCaseDiagramParser,
+
+        # XMI parsers
+        ('class', 'xmi'): XMIClassDiagramParser,
+        ('sequence', 'xmi'): XMISequenceDiagramParser,
+        ('activity', 'xmi'): XMIActivityDiagramParser,
+        ('usecase', 'xmi'): XMIUseCaseDiagramParser,
     }
 
     @classmethod
