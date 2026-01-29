@@ -7,7 +7,7 @@ from app.parsers.puml.use_case_diagram_parser import UseCaseDiagramParser
 from app.parsers.mermaid.class_diagram_parser import MermaidClassDiagramParser
 from app.parsers.mermaid.sequence_diagram_parser import MermaidSequenceDiagramParser
 from app.parsers.mermaid.activity_diagram_parser import MermaidActivityDiagramParser
-
+from app.parsers.mermaid.use_case_diagram_parser import MermaidUseCaseDiagramParser
 
 class ParserFactory:
     """Factory to create appropriate parser based on diagram type AND format"""
@@ -24,7 +24,7 @@ class ParserFactory:
         ('class', 'mermaid'): MermaidClassDiagramParser,
         ('sequence', 'mermaid'): MermaidSequenceDiagramParser,
         ('activity', 'mermaid'): MermaidActivityDiagramParser,
-        # ('usecase', 'mermaid'): MermaidUseCaseDiagramParser,
+        ('usecase', 'mermaid'): MermaidUseCaseDiagramParser,
     }
 
     @classmethod
