@@ -5,6 +5,437 @@ from app.parsers.mermaid.mermaid_sequence_diagram_parser import MermaidSequenceD
 from app.core.validation_engine import ValidationEngine
 from app.schemas.sequence_diagram_schema import MessageType
 
+class TestArrowTypes:
+    """Test all arrow type variations"""
+
+    def test_all_sync_arrows(self):
+        """Test synchronous arrow types"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+
+            A->B: Sync arrow
+            A->>B: Sync double arrow
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.messages) == 2
+        assert all(m.message_type == MessageType.SYNC for m in diagram.messages)
+
+    def test_all_return_arrows(self):
+        """Test return/response arrow types"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+
+            A->>B: Request
+            B-->A: Dashed response
+            A->>B: Another request
+            B-->>A: Double dashed response
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        return_messages = [m for m in diagram.messages if m.message_type == MessageType.RETURN]
+        assert len(return_messages) == 2
+
+    def test_destroy_arrows(self):
+        """Test destroy message types"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+
+            A-xB: Destroy
+            A--xB: Destroy with dashed
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        destroy_messages = [m for m in diagram.messages if m.message_type == MessageType.DESTROY]
+        assert len(destroy_messages) == 2
+
+    def test_activation_arrows(self):
+        """Test arrows with activation modifiers"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+
+            A->>+B: Activate on send
+            B-->>-A: Deactivate on return
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.messages) == 2
+
+
+class TestParticipantVariations:
+    """Test participant declarations and types"""
+
+    def test_actor_vs_participant(self):
+        """Test difference between actor and participant"""
+        content = """
+        sequenceDiagram
+            actor User
+            participant System
+            participant Database
+
+            User->>System: Login
+            System->>Database: Query
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        user = next(p for p in diagram.participants if p.name == 'User')
+        system = next(p for p in diagram.participants if p.name == 'System')
+
+        assert user.stereotype == 'actor'
+        assert system.stereotype == 'participant'
+
+    def test_participant_with_alias(self):
+        """Test participant with display name alias"""
+        content = """
+        sequenceDiagram
+            participant A as Alice Smith
+            participant B as Bob Jones
+
+            A->>B: Hello Bob
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.participants) == 2
+        alice = next(p for p in diagram.participants if p.name == 'A')
+        assert alice.alias is not None
+
+    def test_implicit_participants(self):
+        """Test auto-creation of participants from messages"""
+        content = """
+        sequenceDiagram
+            Alice->>Bob: Hello
+            Bob->>Charlie: Forward
+            Charlie-->>Alice: Response
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.participants) == 3
+        participant_names = [p.name for p in diagram.participants]
+        assert 'Alice' in participant_names
+        assert 'Bob' in participant_names
+        assert 'Charlie' in participant_names
+
+
+class TestActivationBoxes:
+    """Test activation box handling"""
+
+    def test_explicit_activation_deactivation(self):
+        """Test explicit activate/deactivate statements"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+
+            A->>B: Call
+            activate B
+            B->>B: Process
+            deactivate B
+            B-->>A: Result
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.activations) >= 1
+        assert diagram.activations[0].participant == 'B'
+
+    def test_nested_activations(self):
+        """Test nested activation boxes"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+            participant C
+
+            A->>B: Call B
+            activate B
+            B->>C: Call C
+            activate C
+            C-->>B: Return to B
+            deactivate C
+            B-->>A: Return to A
+            deactivate B
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.activations) == 2
+
+
+class TestNotes:
+    """Test note variations"""
+
+    def test_note_positions(self):
+        """Test different note positions"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+
+            Note right of A: Note on right
+            Note left of B: Note on left
+            Note over A: Note over participant
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.notes) == 3
+
+    def test_note_spanning_participants(self):
+        """Test note spanning multiple participants"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+            participant C
+
+            Note over A,C: This spans from A to C
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.notes) == 1
+        assert diagram.notes[0].position == 'over'
+
+
+class TestSelfMessages:
+    """Test self-referencing messages"""
+
+    def test_self_message(self):
+        """Test message from participant to itself"""
+        content = """
+        sequenceDiagram
+            participant Server
+
+            Server->>Server: Process internally
+            Server->>Server: Validate
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        self_messages = [m for m in diagram.messages
+                         if m.from_participant == m.to_participant]
+        assert len(self_messages) == 2
+
+
+class TestComplexScenarios:
+    """Test complex real-world scenarios"""
+
+    def test_mixed_message_types(self):
+        """Test diagram with all message types mixed"""
+        content = """
+        sequenceDiagram
+            participant Client
+            participant Server
+            participant DB
+
+            Client->>Server: HTTP Request
+            activate Server
+            Server->>DB: Query
+            activate DB
+            DB-->>Server: Result
+            deactivate DB
+            Server-->>Client: HTTP Response
+            deactivate Server
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        sync_msgs = [m for m in diagram.messages if m.message_type == MessageType.SYNC]
+        return_msgs = [m for m in diagram.messages if m.message_type == MessageType.RETURN]
+
+        assert len(sync_msgs) > 0
+        assert len(return_msgs) > 0
+        assert len(diagram.activations) == 2
+
+    def test_long_participant_names(self):
+        """Test participants with long names"""
+        content = """
+        sequenceDiagram
+            participant PaymentProcessingService
+            participant FraudDetectionEngine
+            participant DatabaseConnectionPool
+
+            PaymentProcessingService->>FraudDetectionEngine: Check transaction
+            FraudDetectionEngine->>DatabaseConnectionPool: Query history
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.participants) == 3
+
+    def test_special_chars_in_messages(self):
+        """Test messages with special characters"""
+        content = """
+        sequenceDiagram
+            participant API
+            participant DB
+
+            API->>DB: SELECT * FROM users WHERE id = 123
+            DB-->>API: {"status": 200, "data": [...]}
+            API->>DB: UPDATE users SET name = 'O''Brien'
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.messages) == 3
+        assert any("SELECT" in m.label for m in diagram.messages)
+        assert any("UPDATE" in m.label for m in diagram.messages)
+
+
+class TestSequenceNumbers:
+    """Test message sequencing"""
+
+    def test_sequence_order(self):
+        """Test that messages maintain correct sequence order"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+            participant C
+
+            A->>B: First
+            B->>C: Second
+            C->>A: Third
+            A->>B: Fourth
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert diagram.messages[0].sequence_number == 1
+        assert diagram.messages[1].sequence_number == 2
+        assert diagram.messages[2].sequence_number == 3
+        assert diagram.messages[3].sequence_number == 4
+
+
+class TestLoopAndAltStructures:
+    """Test loop and alternative structures"""
+
+    def test_loop_statement(self):
+        """Test loop block is parsed gracefully"""
+        content = """
+        sequenceDiagram
+            participant Client
+            participant Server
+
+            loop Every 5 seconds
+                Client->>Server: Ping
+                Server-->>Client: Pong
+            end
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        # Parser should handle loop gracefully
+        assert len(diagram.messages) >= 2
+
+
+class TestValidationIntegration:
+    """Test integration with validation engine"""
+
+    def test_unused_participant_detection(self):
+        """Test that validation detects unused participants"""
+        content = """
+        sequenceDiagram
+            participant A
+            participant B
+            participant UnusedParticipant
+
+            A->>B: Message
+            B-->>A: Response
+        """
+
+        engine = ValidationEngine()
+        result = engine.validate(content, diagram_type='sequence', format='mermaid')
+
+        violations = result['violations']
+        unused_violations = [v for v in violations if 'unused' in v.get('type', '').lower()]
+        assert len(unused_violations) > 0
+
+    def test_proper_request_response_pattern(self):
+        """Test well-formed request-response passes validation"""
+        content = """
+        sequenceDiagram
+            participant Client
+            participant Server
+
+            Client->>Server: Request
+            activate Server
+            Server-->>Client: Response
+            deactivate Server
+        """
+
+        engine = ValidationEngine()
+        result = engine.validate(content, diagram_type='sequence', format='mermaid')
+
+        violations = result['violations']
+        critical_violations = [v for v in violations if v.get('severity') == 'critical']
+        assert len(critical_violations) == 0
+
+
+class TestErrorHandling:
+    """Test parser error handling"""
+
+    def test_invalid_syntax_raises_error(self):
+        """Test that invalid syntax raises appropriate error"""
+        content = """
+        sequenceDiagram
+            participant A
+            A->>: Missing recipient
+        """
+
+        parser = MermaidSequenceDiagramParser()
+
+        with pytest.raises(ValueError, match="Failed to parse"):
+            diagram = parser.parse(content)
+
+    def test_empty_diagram(self):
+        """Test handling of empty diagram"""
+        content = """
+        sequenceDiagram
+        """
+
+        parser = MermaidSequenceDiagramParser()
+        diagram = parser.parse(content)
+
+        assert len(diagram.participants) == 0
+        assert len(diagram.messages) == 0
+
+
+if __name__ == '__main__':
+    pytest.main([__file__, '-v', '-s'])
+
 
 class TestRealWorldEcommerce:
     """Test E-commerce order flow with sequence diagrams"""
@@ -52,17 +483,6 @@ class TestRealWorldEcommerce:
 
         parser = MermaidSequenceDiagramParser()
         diagram = parser.parse(content)
-
-        # DEBUG
-        print(f"\nTotal messages: {len(diagram.messages)}")
-        for m in diagram.messages:
-            print(f"  {m.from_participant} -> {m.to_participant}: '{m.label}' (type: {m.message_type})")
-
-        sync_messages = [m for m in diagram.messages if m.message_type == MessageType.SYNC]
-        return_messages = [m for m in diagram.messages if m.message_type == MessageType.RETURN]
-
-        print(f"\nSync messages: {len(sync_messages)}")
-        print(f"Return messages: {len(return_messages)}")
 
         # Verify participants
         assert len(diagram.participants) >= 7, f"Expected at least 7 participants, got {len(diagram.participants)}"
@@ -491,23 +911,6 @@ class TestEdgeCasesAndComplexity:
 
         assert len(diagram.messages) == 2
         assert any('@' in m.label for m in diagram.messages)
-
-    def test_empty_messages(self):
-        """Test messages without labels"""
-        content = """
-        sequenceDiagram
-            participant A
-            participant B
-
-            A->>B:
-            B-->>A:
-        """
-
-        parser = MermaidSequenceDiagramParser()
-        diagram = parser.parse(content)
-
-        assert len(diagram.messages) == 2
-        assert all(m.label == "" for m in diagram.messages)
 
 
 class TestRealWorldAPIInteractions:

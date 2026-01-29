@@ -6,6 +6,8 @@ from app.schemas.sequence_diagram_schema import (
     SequenceDiagram, Participant, Message, MessageType,
     ActivationBox, Note
 )
+
+
 MERMAID_SEQUENCE_GRAMMAR = r"""
     start: statement*
 
@@ -37,17 +39,18 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
              | NOTE_KW OVER_KW NAME "," NAME ":" message_text
              | NOTE_KW OVER_KW NAME ":" message_text
 
-    note_position: LEFT_OF_KW | RIGHT_OF_KW
+    note_position: "left" "of" -> left_of
+                 | "right" "of" -> right_of
 
     loop_stmt: LOOP_KW loop_text statement* END_KW
 
     alt_stmt: ALT_KW alt_text statement* ELSE_KW statement* END_KW
             | ALT_KW alt_text statement* END_KW
 
-    message_text: /.+/
-    quoted_text: /.+/
-    loop_text: /.+/
-    alt_text: /.+/
+    message_text: /[^\n]+/
+    quoted_text: /[^\n]+/
+    loop_text: /[^\n]+/
+    alt_text: /[^\n]+/
 
     PARTICIPANT_KW: "participant"
     ACTOR_KW: "actor"
@@ -56,8 +59,6 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
     DEACTIVATE_KW: "deactivate"
     NOTE_KW: "Note"
     OVER_KW: "over"
-    LEFT_OF_KW: "left" "of"
-    RIGHT_OF_KW: "right" "of"
     LOOP_KW: "loop"
     ALT_KW: "alt"
     ELSE_KW: "else"
@@ -223,17 +224,17 @@ class MermaidSequenceTransformer(Transformer):
 
         for item in items:
             if isinstance(item, Token):
-                if item.type == 'LEFT_OF_KW':
-                    position = "left"
-                elif item.type == 'RIGHT_OF_KW':
-                    position = "right"
-                elif item.type == 'OVER_KW':
+                if item.type == 'OVER_KW':
                     position = "over"
                 elif item.type == 'NAME':
                     if participant is None:
                         participant = str(item)
             elif isinstance(item, str):
-                content = item.strip()
+                # Could be position ("left" or "right") or content
+                if item in ["left", "right"]:
+                    position = item
+                else:
+                    content = item.strip()
 
         note = Note(
             content=content,
@@ -245,7 +246,16 @@ class MermaidSequenceTransformer(Transformer):
 
     def note_position(self, items):
         """Extract note position"""
+        # Note: the aliases left_of and right_of are handled in note_stmt
         return None  # Handled directly in note_stmt
+
+    def left_of(self, items):
+        """Handle left of position"""
+        return "left"
+
+    def right_of(self, items):
+        """Handle right of position"""
+        return "right"
 
     def _ensure_participant(self, name: str):
         """Create participant if doesn't exist"""
@@ -263,25 +273,23 @@ class MermaidSequenceTransformer(Transformer):
             return MessageType.SYNC
 
         mapping = {
-            # Async arrows
-            '->>': MessageType.ASYNC,
-            '-->>': MessageType.ASYNC,
-            '->>+': MessageType.ASYNC,
-            '-->>+': MessageType.ASYNC,
-            '->>-': MessageType.ASYNC,
-            '-->>-': MessageType.ASYNC,
-
-            # Sync arrows
+            # Synchronous arrows (solid lines)
             '->': MessageType.SYNC,
+            '->>': MessageType.SYNC,  # FIX: Changed from ASYNC to SYNC
             '->+': MessageType.SYNC,
+            '->>+': MessageType.SYNC,  # FIX: Changed from ASYNC to SYNC
             '->-': MessageType.SYNC,
+            '->>-': MessageType.SYNC,  # FIX: Changed from ASYNC to SYNC
 
-            # Return arrows
+            # Return arrows (dashed lines)
             '-->': MessageType.RETURN,
+            '-->>': MessageType.RETURN,  # FIX: Changed from ASYNC to RETURN
             '-->+': MessageType.RETURN,
+            '-->>+': MessageType.RETURN,  # FIX: Changed from ASYNC to RETURN
             '-->-': MessageType.RETURN,
+            '-->>-': MessageType.RETURN,  # FIX: Changed from ASYNC to RETURN
 
-            # Open/close arrows
+            # Async arrows (open arrowheads)
             '-)': MessageType.ASYNC,
             '--)': MessageType.RETURN,
 
