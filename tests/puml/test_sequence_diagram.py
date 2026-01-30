@@ -248,6 +248,9 @@ def test_message_validator_empty_label():
 
 def test_message_validator_undefined_participant():
     """Test message validator detects undefined participants"""
+    from app.validators.sequence_diagram_validators.message_validator import MessageValidator
+    from app.schemas.sequence_diagram_schema import SequenceDiagram, Participant, Message, MessageType
+
     diagram = SequenceDiagram(
         name="test",
         participants=[Participant(name="Client")],
@@ -255,7 +258,7 @@ def test_message_validator_undefined_participant():
             Message(
                 sequence_number=1,
                 from_participant="Client",
-                to_participant="UndefinedServer",
+                to_participant="UndefinedServer",  # Not in participants
                 label="request",
                 message_type=MessageType.SYNC
             )
@@ -265,9 +268,15 @@ def test_message_validator_undefined_participant():
     validator = MessageValidator()
     violations = validator.validate(diagram)
 
-    # Should detect dangling message
-    dangling_violations = [v for v in violations if 'dangling' in v.get('type', '').lower()]
-    assert len(dangling_violations) > 0, f"Expected dangling message violations, got: {violations}"
+    # The actual validator returns 'message_integrity' type
+    integrity_violations = [v for v in violations if v.get('type') == 'message_integrity']
+
+    assert len(
+        integrity_violations) > 0, f"Expected message_integrity violations for undefined participant, got: {violations}"
+
+    # Verify it's about the undefined participant
+    assert any('UndefinedServer' in v.get('element', '') for v in integrity_violations), \
+        f"Expected violation about UndefinedServer, got: {integrity_violations}"
 
 def test_lifeline_validator_unused_participant():
     """Test unused participant detection"""
