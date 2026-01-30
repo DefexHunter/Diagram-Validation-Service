@@ -1036,7 +1036,8 @@ class TestValidationIntegration:
         violations = result['violations']
         critical_violations = [v for v in violations if v.get('severity') == 'critical']
 
-        assert len(critical_violations) == 0
+        # Should have no critical violations
+        assert len(critical_violations) == 0, f"Found critical violations: {critical_violations}"
 
 
 if __name__ == '__main__':

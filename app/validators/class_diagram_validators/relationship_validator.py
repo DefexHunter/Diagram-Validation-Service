@@ -30,6 +30,29 @@ class RelationshipValidator:
 
     def _validate_inheritance_rules(self, diagram: Diagram):
         """Validate inheritance relationships"""
+        # Track inheritance parents for each class
+        inheritance_parents = {}  # child -> list of parents
+
+        for rel in diagram.relationships:
+            if rel.type == RelationshipType.INHERITANCE:
+                if rel.source not in inheritance_parents:
+                    inheritance_parents[rel.source] = []
+                inheritance_parents[rel.source].append(rel.target)
+
+        # Check for multiple inheritance
+        for child, parents in inheritance_parents.items():
+            if len(parents) > 1:
+                self.violations.append({
+                    'id': self._next_id(),
+                    'type': 'multiple_inheritance',
+                    'severity': 'medium',
+                    'element': f'{child} → {", ".join(parents)}',
+                    'message': f'Class "{child}" inherits from multiple parents: {", ".join(parents)}',
+                    'recommendation': 'Multiple inheritance can lead to complexity. Consider using interfaces or composition.',
+                    'line_number': None
+                })
+
+        # Check existing validations
         for rel in diagram.relationships:
             if rel.type == RelationshipType.INHERITANCE:
                 # Check if source and target exist
@@ -50,6 +73,7 @@ class RelationshipValidator:
                         'recommendation': 'Interfaces should only extend other interfaces',
                         'line_number': None
                     })
+
 
     def _validate_composition_rules(self, diagram: Diagram):
         """Validate composition relationships"""

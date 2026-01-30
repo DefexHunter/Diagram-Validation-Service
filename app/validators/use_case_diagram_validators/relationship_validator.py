@@ -13,6 +13,7 @@ class RelationshipValidator(AbstractValidator):
         self._validate_include_extend(diagram)
         self._validate_generalization(diagram)
         self._check_circular_dependencies(diagram)
+        self._validate_system_boundaries(diagram)
 
         return self.violations
 
@@ -107,3 +108,36 @@ class RelationshipValidator(AbstractValidator):
         except Exception:
             # If cycle detection fails for any reason, skip this optional check
             pass
+
+    def _validate_system_boundaries(self, diagram: UseCaseDiagram):
+        """Validate system boundary rules"""
+        for boundary in diagram.system_boundaries:
+            # Check that all use cases in boundary exist
+            for uc_name in boundary.use_cases:
+                uc = diagram.get_usecase_by_name(uc_name)
+                if not uc:
+                    self._add_violation(
+                        severity='high',
+                        category='integrity',
+                        element=f'{boundary.name}.{uc_name}',
+                        description=f'Use case "{uc_name}" in system boundary "{boundary.name}" does not exist',
+                        suggestion='Remove invalid use case from boundary or define the use case'
+                    )
+
+            # Check that actors are not inside system boundaries
+            for rel in diagram.relationships:
+                if rel.relation_type == RelationType.ASSOCIATION:
+                    actor = diagram.get_actor_by_name(rel.source)
+                    uc_name = rel.target
+
+                    if actor and uc_name in boundary.use_cases:
+                        # This is expected - actors connect to use cases in boundaries
+                        # But actor should not be IN the boundary
+                        if actor.name in boundary.use_cases:
+                            self._add_violation(
+                                severity='high',
+                                category='boundary',
+                                element=f'{boundary.name}.{actor.name}',
+                                description=f'Actor "{actor.name}" should not be inside system boundary "{boundary.name}"',
+                                suggestion='Actors should be outside system boundaries'
+                            )

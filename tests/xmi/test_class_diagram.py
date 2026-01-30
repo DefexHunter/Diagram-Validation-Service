@@ -117,6 +117,9 @@ class TestBasicXMIParsing:
         assert "getBalance" in method_names
 
 
+
+
+
 class TestXMIRelationships:
     """Test relationship parsing from XMI"""
 

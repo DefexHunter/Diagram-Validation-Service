@@ -22,6 +22,8 @@ class SemanticValidator:
         self._detect_god_classes(diagram)
         self._validate_interfaces(diagram)
         self._check_coupling(diagram)
+        self._check_abstract_classes(diagram)
+        self._check_class_completeness(diagram)
 
         return self.violations
 
@@ -119,5 +121,43 @@ class SemanticValidator:
                     'element': cls_name,
                     'message': f'Class "{cls_name}" has high fan-out ({count} dependencies), indicating tight coupling',
                     'recommendation': 'Consider dependency injection or reducing direct dependencies',
+                    'line_number': None
+                })
+
+    def _check_abstract_classes(self, diagram: Diagram):
+        """Validate that abstract classes have at least one abstract method"""
+        for cls in diagram.classes:
+            if cls.is_abstract and not cls.is_interface:
+                # Check if it has at least one abstract method
+                has_abstract_method = any(method.is_abstract for method in cls.methods)
+
+                if not has_abstract_method and len(cls.methods) > 0:
+                    self.violations.append({
+                        'id': self._next_id(),
+                        'type': 'abstract_class_violation',
+                        'severity': 'medium',
+                        'element': cls.name,
+                        'message': f'Abstract class "{cls.name}" has no abstract methods',
+                        'recommendation': 'Abstract classes should have at least one abstract method, or remove abstract modifier',
+                        'line_number': None
+                    })
+
+    def _check_class_completeness(self, diagram: Diagram):
+        """Check that classes have at least one attribute or operation"""
+        for cls in diagram.classes:
+            # Skip interfaces (they're allowed to be empty or method-only)
+            if cls.is_interface:
+                continue
+
+            has_members = len(cls.attributes) > 0 or len(cls.methods) > 0
+
+            if not has_members:
+                self.violations.append({
+                    'id': self._next_id(),
+                    'type': 'empty_class',
+                    'severity': 'medium',
+                    'element': cls.name,
+                    'message': f'Class "{cls.name}" has no attributes or methods',
+                    'recommendation': 'Add attributes or methods to define the class behavior and state',
                     'line_number': None
                 })

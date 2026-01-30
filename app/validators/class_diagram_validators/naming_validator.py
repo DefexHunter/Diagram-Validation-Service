@@ -91,6 +91,18 @@ class NamingValidator:
                     'recommendation': 'Use UPPER_SNAKE_CASE for constants (e.g., MAX_SIZE)',
                     'line_number': None
                 })
+            # Check specifically for missing underscores in multi-word constants
+            elif len(name) > 4 and '_' not in name:
+                # Likely a multi-word constant without underscores
+                self.violations.append({
+                    'id': self._next_id(),
+                    'type': 'naming_violation_constant',
+                    'severity': 'low',
+                    'element': f'{cls.name}.{name}',
+                    'message': f'Constant "{name}" appears to be multi-word but lacks underscores',
+                    'recommendation': 'Use UPPER_SNAKE_CASE for constants (e.g., MAX_SIZE not MAXSIZE)',
+                    'line_number': None
+                })
             return
 
         # Check camelCase for attributes

@@ -22,6 +22,7 @@ class StructuralValidator:
         self._detect_circular_dependencies(diagram)
         self._check_inheritance_depth(diagram)
         self._detect_orphaned_elements(diagram)
+        self._check_duplicate_members(diagram)
 
         return self.violations
 
@@ -127,3 +128,42 @@ class StructuralValidator:
                     'recommendation': 'Consider if this class should be connected or if it belongs in this diagram',
                     'line_number': None
                 })
+
+    def _check_duplicate_members(self, diagram: Diagram):
+        """Check for duplicate attributes or methods within the same class"""
+        for cls in diagram.classes:
+            # Check duplicate attributes
+            attr_names = [attr.name for attr in cls.attributes]
+            attr_counts = {}
+            for attr_name in attr_names:
+                attr_counts[attr_name] = attr_counts.get(attr_name, 0) + 1
+
+            for attr_name, count in attr_counts.items():
+                if count > 1:
+                    self.violations.append({
+                        'id': self._next_id(),
+                        'type': 'duplicate_attribute',
+                        'severity': 'high',
+                        'element': f'{cls.name}.{attr_name}',
+                        'message': f'Attribute "{attr_name}" is defined {count} times in class "{cls.name}"',
+                        'recommendation': 'Remove duplicate attribute definitions',
+                        'line_number': None
+                    })
+
+            # Check duplicate methods
+            method_names = [method.name for method in cls.methods]
+            method_counts = {}
+            for method_name in method_names:
+                method_counts[method_name] = method_counts.get(method_name, 0) + 1
+
+            for method_name, count in method_counts.items():
+                if count > 1:
+                    self.violations.append({
+                        'id': self._next_id(),
+                        'type': 'duplicate_method',
+                        'severity': 'high',
+                        'element': f'{cls.name}.{method_name}',
+                        'message': f'Method "{method_name}" is defined {count} times in class "{cls.name}"',
+                        'recommendation': 'Remove duplicate method definitions or use method overloading with different parameters',
+                        'line_number': None
+                    })

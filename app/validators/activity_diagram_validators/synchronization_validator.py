@@ -51,7 +51,7 @@ class SynchronizationValidator(AbstractValidator):
                     suggestion='Fork nodes should split into at least 2 parallel paths'
                 )
 
-            # Fork should typically have 1 incoming flow
+            # Fork should typically have 1 incoming flow (just a warning if more)
             if len(incoming) > 1:
                 self._add_violation(
                     severity='low',
@@ -69,7 +69,7 @@ class SynchronizationValidator(AbstractValidator):
                     category='synchronization',
                     element=node.label or node.id,
                     description=f'Fork node "{node.label or node.id}" has guard conditions on outgoing flows',
-                    suggestion='Fork creates parallel flows without conditions.  Consider using a decision node instead'
+                    suggestion='Fork creates parallel flows without conditions. Consider using a decision node instead'
                 )
 
     def _validate_join_structure(self, diagram: ActivityDiagram):
@@ -91,7 +91,7 @@ class SynchronizationValidator(AbstractValidator):
                     suggestion='Join nodes should synchronize at least 2 parallel paths'
                 )
 
-            # Join should have 1 outgoing flow
+            # Join should have exactly 1 outgoing flow
             if len(outgoing) != 1:
                 self._add_violation(
                     severity='medium',
