@@ -11,26 +11,26 @@ class ValidatorFactory:
             'app.validators.class_diagram_validators.structural_validator.StructuralValidator',
             'app.validators.class_diagram_validators.relationship_validator.RelationshipValidator',
             'app.validators.class_diagram_validators.semantic_validator.SemanticValidator',
-            'app.validators.class_diagram_validators.completeness_validator.CompletenessValidator'
+            'app.validators.class_diagram_validators.completeness_validator.CompletenessValidator',
         ],
         'sequence': [
             'app.validators.sequence_diagram_validators.message_validator.MessageValidator',
             'app.validators.sequence_diagram_validators.lifeline_validator.LifelineValidator',
             'app.validators.sequence_diagram_validators.timing_validator.TimingValidator',
-            'app.validators.sequence_diagram_validators.completeness_validator.CompletenessValidator'
+            'app.validators.sequence_diagram_validators.completeness_validator.CompletenessValidator',
         ],
         'activity': [
             'app.validators.activity_diagram_validators.flow_validator.FlowValidator',
             'app.validators.activity_diagram_validators.node_validator.NodeValidator',
             'app.validators.activity_diagram_validators.synchronization_validator.SynchronizationValidator',
             'app.validators.activity_diagram_validators.completeness_validator.CompletenessValidator',
-            'app.validators.activity_diagram_validators.performance_validator.PerformanceValidator'
+            'app.validators.activity_diagram_validators.performance_validator.PerformanceValidator',
         ],
         'usecase': [
             'app.validators.use_case_diagram_validators.actor_validator.ActorValidator',
             'app.validators.use_case_diagram_validators.use_case_validator.UseCaseValidator',
             'app.validators.use_case_diagram_validators.relationship_validator.RelationshipValidator',
-            'app.validators.use_case_diagram_validators.completeness_validator.CompletenessValidator'
+            'app.validators.use_case_diagram_validators.completeness_validator.CompletenessValidator',
         ],
     }
 

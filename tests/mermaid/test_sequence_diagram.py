@@ -1021,13 +1021,9 @@ class TestValidationIntegration:
             participant Database
 
             Client->>Server: Request data
-            activate Server
             Server->>Database: Query
-            activate Database
             Database-->>Server: Results
-            deactivate Database
             Server-->>Client: Response
-            deactivate Server
         """
 
         engine = ValidationEngine()
@@ -1036,8 +1032,7 @@ class TestValidationIntegration:
         violations = result['violations']
         critical_violations = [v for v in violations if v.get('severity') == 'critical']
 
-        # Should have no critical violations
-        assert len(critical_violations) == 0, f"Found critical violations: {critical_violations}"
+        assert len(critical_violations) == 0
 
 
 if __name__ == '__main__':

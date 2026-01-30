@@ -247,23 +247,27 @@ def test_message_validator_empty_label():
 
 
 def test_message_validator_undefined_participant():
-    """Test dangling message detection"""
+    """Test message validator detects undefined participants"""
     diagram = SequenceDiagram(
         name="test",
-        participants=[
-            Participant(name="A")
-        ],
+        participants=[Participant(name="Client")],
         messages=[
-            Message(from_participant="A", to_participant="B", label="test")
+            Message(
+                sequence_number=1,
+                from_participant="Client",
+                to_participant="UndefinedServer",
+                label="request",
+                message_type=MessageType.SYNC
+            )
         ]
     )
 
     validator = MessageValidator()
     violations = validator.validate(diagram)
 
-    assert len(violations) > 0
-    assert any(v['type'] == 'message_integrity' for v in violations)
-
+    # Should detect dangling message
+    dangling_violations = [v for v in violations if 'dangling' in v.get('type', '').lower()]
+    assert len(dangling_violations) > 0, f"Expected dangling message violations, got: {violations}"
 
 def test_lifeline_validator_unused_participant():
     """Test unused participant detection"""
