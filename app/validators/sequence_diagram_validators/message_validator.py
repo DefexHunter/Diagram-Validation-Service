@@ -36,21 +36,21 @@ class MessageValidator(AbstractValidator):
             if msg.from_participant not in participant_names:
                 self.violations.append({
                     'id': self._next_id(),
-                    'type': 'dangling_message',
+                    'type': 'message_integrity',
                     'severity': 'high',
-                    'element': f'{msg.from_participant} → {msg.to_participant}',
-                    'message': f'Message from non-existent participant "{msg.from_participant}"',
-                    'recommendation': 'Define the participant or fix the message source',
+                    'element': msg.from_participant,
+                    'message': f"Message from undefined participant:  {msg.from_participant}",
+                    'recommendation': f"Define participant '{msg.from_participant}' before using it",
                     'line_number': None
                 })
 
             if msg.to_participant not in participant_names:
                 self.violations.append({
                     'id': self._next_id(),
-                    'type': 'dangling_message',
+                    'type': 'message_integrity',
                     'severity': 'high',
-                    'element': f'{msg.from_participant} → {msg.to_participant}',
-                    'message': f'Message to non-existent participant "{msg.to_participant}"',
-                    'recommendation': 'Define the participant or fix the message target',
+                    'element': msg.to_participant,
+                    'message': f"Message to undefined participant: {msg.to_participant}",
+                    'recommendation': f"Define participant '{msg.to_participant}' before using it",
                     'line_number': None
                 })

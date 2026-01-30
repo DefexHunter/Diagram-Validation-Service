@@ -67,11 +67,11 @@ class TimingValidator(AbstractValidator):
         for activation in diagram.activations:
             participant = activation.participant
 
-            if hasattr(activation, 'start_message') and activation.start_message is not None:
+            if activation.start:
                 # Start activation
                 activation_stack[participant] = activation_stack.get(participant, 0) + 1
 
-            if hasattr(activation, 'end_message') and activation.end_message is not None:
+            if activation.end:
                 # End activation
                 if participant not in activation_stack or activation_stack[participant] == 0:
                     self._add_violation(

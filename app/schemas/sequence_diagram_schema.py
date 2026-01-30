@@ -30,19 +30,9 @@ class Message:
 
 @dataclass
 class ActivationBox:
-    """Represents activation/execution specification on a lifeline"""
     participant: str
-    start_message: Optional[int] = None  # Message sequence number that starts activation
-    end_message: Optional[int] = None  # Message sequence number that ends activation
-
-    # For backwards compatibility with parsers
-    @property
-    def start(self):
-        return self.start_message is not None
-
-    @property
-    def end(self):
-        return self.end_message is not None
+    start_line: int
+    end_line: int
 
 
 @dataclass
