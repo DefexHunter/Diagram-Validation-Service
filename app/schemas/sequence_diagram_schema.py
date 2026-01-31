@@ -32,7 +32,7 @@ class Message:
 class ActivationBox:
     participant: str
     start_line: int
-    end_line: int
+    end_line: Optional[int] = None
 
 
 @dataclass
