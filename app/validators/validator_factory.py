@@ -12,12 +12,16 @@ class ValidatorFactory:
             'app.validators.class_diagram_validators.relationship_validator.RelationshipValidator',
             'app.validators.class_diagram_validators.semantic_validator.SemanticValidator',
             'app.validators.class_diagram_validators.completeness_validator.CompletenessValidator',
+            'app.validators.class_diagram_validators.cohesion_coupling_validator.CohesionCouplingValidator',
         ],
         'sequence': [
             'app.validators.sequence_diagram_validators.message_validator.MessageValidator',
             'app.validators.sequence_diagram_validators.lifeline_validator.LifelineValidator',
             'app.validators.sequence_diagram_validators.timing_validator.TimingValidator',
             'app.validators.sequence_diagram_validators.completeness_validator.CompletenessValidator',
+            'app.validators.sequence_diagram_validators.fragment_validator.FragmentValidator',
+            'app.validators.sequence_diagram_validators.sequence_flow_validator.SequenceFlowValidator',
+            'app.validators.sequence_diagram_validators.activation_validator.ActivationValidator',
         ],
         'activity': [
             'app.validators.activity_diagram_validators.flow_validator.FlowValidator',
@@ -25,6 +29,10 @@ class ValidatorFactory:
             'app.validators.activity_diagram_validators.synchronization_validator.SynchronizationValidator',
             'app.validators.activity_diagram_validators.completeness_validator.CompletenessValidator',
             'app.validators.activity_diagram_validators.performance_validator.PerformanceValidator',
+            'app.validators.activity_diagram_validators.loop_detection_validator.LoopDetectionValidator',
+            'app.validators.activity_diagram_validators.guard_completeness_validator.GuardCompletenessValidator',
+            'app.validators.activity_diagram_validators.exception_flow_validator.ExceptionFlowValidator',
+            'app.validators.activity_diagram_validators.cyclomatic_complexity_validator.CyclomaticComplexityValidator',
         ],
         'usecase': [
             'app.validators.use_case_diagram_validators.actor_validator.ActorValidator',

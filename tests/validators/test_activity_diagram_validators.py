@@ -1,13 +1,18 @@
 """Comprehensive tests for all activity diagram validators"""
 import pytest
 from app.schemas.activity_diagram_schema import (
-    ActivityDiagram, ActivityNode, Flow, NodeType, Partition
+    ActivityDiagram, ActivityNode, Flow, NodeType, InitialNode, FinalNode, Action,
+    DecisionNode, ForkNode
 )
 from app.validators.activity_diagram_validators.flow_validator import FlowValidator
 from app.validators.activity_diagram_validators.node_validator import NodeValidator
 from app.validators.activity_diagram_validators.synchronization_validator import SynchronizationValidator
 from app.validators.activity_diagram_validators.completeness_validator import CompletenessValidator
 from app.validators.activity_diagram_validators.performance_validator import PerformanceValidator
+from app.validators.activity_diagram_validators.loop_detection_validator import LoopDetectionValidator
+from app.validators.activity_diagram_validators.guard_completeness_validator import GuardCompletenessValidator
+from app.validators.activity_diagram_validators.exception_flow_validator import ExceptionFlowValidator
+from app.validators.activity_diagram_validators.cyclomatic_complexity_validator import CyclomaticComplexityValidator
 
 
 class TestFlowValidator:
@@ -561,6 +566,456 @@ class TestPerformanceValidator:
 
         parallel_violations = [v for v in violations if 'parallel paths' in v['description'].lower()]
         assert len(parallel_violations) > 0
+
+
+class TestLoopDetectionValidator:
+    """Test loop detection validator"""
+
+    def test_infinite_loop_without_exit(self):
+        """Test detection of infinite loop"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                Action(id="action1", label="Process"),
+                Action(id="action2", label="Continue"),
+            ],
+            flows=[
+                Flow(from_node="start", to_node="action1"),
+                Flow(from_node="action1", to_node="action2"),
+                Flow(from_node="action2", to_node="action1")  # Loop back without exit
+            ]
+        )
+
+        validator = LoopDetectionValidator()
+        violations = validator.validate(diagram)
+
+        loop_violations = [v for v in violations if v['category'] == 'loop']
+        assert len(loop_violations) > 0
+        assert any('infinite loop' in v['description'].lower() for v in loop_violations)
+
+    def test_loop_with_exit_condition(self):
+        """Test loop with proper exit passes"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                Action(id="action1", label="Process"),
+                DecisionNode(id="decision1", label="Continue?"),
+                Action(id="action2", label="More Processing"),
+                FinalNode(id="end", node_type=NodeType.ACTIVITY_FINAL, label="End")
+            ],
+            flows=[
+                Flow(from_node="start", to_node="action1"),
+                Flow(from_node="action1", to_node="decision1"),
+                Flow(from_node="decision1", to_node="action2", guard="yes"),
+                Flow(from_node="action2", to_node="action1"),  # Loop back
+                Flow(from_node="decision1", to_node="end", guard="no")  # Exit
+            ]
+        )
+
+        validator = LoopDetectionValidator()
+        violations = validator.validate(diagram)
+
+        infinite_loop_violations = [v for v in violations
+                                    if 'infinite loop' in v['description'].lower()]
+        assert len(infinite_loop_violations) == 0
+
+    def test_loop_without_decision_node(self):
+        """Test loop without decision node"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                Action(id="action1", label="Process"),
+                Action(id="action2", label="Continue"),
+                FinalNode(id="end", node_type=NodeType.ACTIVITY_FINAL, label="End")
+            ],
+            flows=[
+                Flow(from_node="start", to_node="action1"),
+                Flow(from_node="action1", to_node="action2"),
+                Flow(from_node="action2", to_node="action1"),  # Loop
+            ]
+        )
+
+        validator = LoopDetectionValidator()
+        violations = validator.validate(diagram)
+
+        assert any('without decision node' in v['description'].lower() for v in violations)
+
+    def test_nested_loops_detection(self):
+        """Test deeply nested loops detection"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                DecisionNode(id="d1", label="Outer loop"),
+                Action(id="a1", label="Outer action"),
+                DecisionNode(id="d2", label="Inner loop"),
+                Action(id="a2", label="Inner action"),
+                DecisionNode(id="d3", label="Innermost loop"),
+                Action(id="a3", label="Innermost action"),
+                FinalNode(id="end", node_type=NodeType.ACTIVITY_FINAL, label="End")
+            ],
+            flows=[
+                Flow(from_node="start", to_node="d1"),
+                Flow(from_node="d1", to_node="a1", guard="yes"),
+                Flow(from_node="a1", to_node="d2"),
+                Flow(from_node="d2", to_node="a2", guard="yes"),
+                Flow(from_node="a2", to_node="d3"),
+                Flow(from_node="d3", to_node="a3", guard="yes"),
+                Flow(from_node="a3", to_node="d3", guard="continue"),  # Innermost loop
+                Flow(from_node="d3", to_node="d2", guard="no"),
+                Flow(from_node="d2", to_node="d1", guard="no"),  # Middle loop
+                Flow(from_node="d1", to_node="end", guard="no"),
+            ]
+        )
+
+        validator = LoopDetectionValidator()
+        violations = validator.validate(diagram)
+
+        nesting_violations = [v for v in violations if 'nested' in v['description'].lower()]
+        assert len(nesting_violations) > 0
+
+
+class TestGuardCompletenessValidator:
+    """Test guard completeness validator"""
+
+    def test_decision_without_guards(self):
+        """Test decision branches without guards"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                DecisionNode(id="decision1", label="Check"),
+                Action(id="action1", label="Path A"),
+                Action(id="action2", label="Path B")
+            ],
+            flows=[
+                Flow(from_node="decision1", to_node="action1"),  # No guard
+                Flow(from_node="decision1", to_node="action2")  # No guard
+            ]
+        )
+
+        validator = GuardCompletenessValidator()
+        violations = validator.validate(diagram)
+
+        guard_violations = [v for v in violations if v['category'] == 'guards']
+        assert len(guard_violations) > 0
+        assert any('without guard' in v['description'].lower() for v in guard_violations)
+
+    def test_multi_way_decision_without_else(self):
+        """Test multi-way decision without else path"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                DecisionNode(id="decision1", label="Select"),
+                Action(id="action1", label="Path A"),
+                Action(id="action2", label="Path B"),
+                Action(id="action3", label="Path C")
+            ],
+            flows=[
+                Flow(from_node="decision1", to_node="action1", guard="condition A"),
+                Flow(from_node="decision1", to_node="action2", guard="condition B"),
+                Flow(from_node="decision1", to_node="action3", guard="condition C")
+                # No "else" path
+            ]
+        )
+
+        validator = GuardCompletenessValidator()
+        violations = validator.validate(diagram)
+
+        assert any("without 'else'" in v['description'].lower() for v in violations)
+
+    def test_duplicate_guard_conditions(self):
+        """Test duplicate guard conditions"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                DecisionNode(id="decision1", label="Check"),
+                Action(id="action1", label="Path A"),
+                Action(id="action2", label="Path B")
+            ],
+            flows=[
+                Flow(from_node="decision1", to_node="action1", guard="yes"),
+                Flow(from_node="decision1", to_node="action2", guard="yes")  # Duplicate
+            ]
+        )
+
+        validator = GuardCompletenessValidator()
+        violations = validator.validate(diagram)
+
+        assert any('duplicate' in v['description'].lower() for v in violations)
+
+    def test_inconsistent_guard_notation(self):
+        """Test inconsistent guard notation styles"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                DecisionNode(id="d1", label="Decision 1"),
+                DecisionNode(id="d2", label="Decision 2"),
+                Action(id="a1", label="Action 1"),
+                Action(id="a2", label="Action 2"),
+                Action(id="a3", label="Action 3"),
+                Action(id="a4", label="Action 4"),
+            ],
+            flows=[
+                Flow(from_node="d1", to_node="a1", guard="yes"),  # Boolean style
+                Flow(from_node="d1", to_node="a2", guard="no"),
+                Flow(from_node="d2", to_node="a3", guard="[x > 10]"),  # Bracket style
+                Flow(from_node="d2", to_node="a4", guard="condition met")  # Free text
+            ]
+        )
+
+        validator = GuardCompletenessValidator()
+        violations = validator.validate(diagram)
+
+        consistency_violations = [v for v in violations if v['category'] == 'consistency']
+        assert len(consistency_violations) > 0
+
+    def test_proper_guards_pass(self):
+        """Test proper guard conditions pass validation"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                DecisionNode(id="decision1", label="Check"),
+                Action(id="action1", label="Path A"),
+                Action(id="action2", label="Path B")
+            ],
+            flows=[
+                Flow(from_node="decision1", to_node="action1", guard="yes"),
+                Flow(from_node="decision1", to_node="action2", guard="no")
+            ]
+        )
+
+        validator = GuardCompletenessValidator()
+        violations = validator.validate(diagram)
+
+        high_violations = [v for v in violations if v['severity'] == 'high']
+        assert len(high_violations) == 0
+
+
+class TestExceptionFlowValidator:
+    """Test exception flow validator"""
+
+    def test_large_diagram_without_error_handling(self):
+        """Test large diagram without error handling"""
+        nodes = [InitialNode(id="start", node_type=NodeType.INITIAL, label="Start")]
+        flows = []
+
+        # Create 15 actions without any error handling
+        for i in range(15):
+            nodes.append(Action(id=f"action{i}", label=f"Action {i}"))
+            if i == 0:
+                flows.append(Flow(from_node="start", to_node=f"action{i}"))
+            else:
+                flows.append(Flow(from_node=f"action{i - 1}", to_node=f"action{i}"))
+
+        diagram = ActivityDiagram(name="test", nodes=nodes, flows=flows)
+
+        validator = ExceptionFlowValidator()
+        violations = validator.validate(diagram)
+
+        error_handling_violations = [v for v in violations
+                                     if v['category'] == 'error_handling']
+        assert len(error_handling_violations) > 0
+
+    def test_error_node_without_termination(self):
+        """Test error node that doesn't lead to end"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                Action(id="action1", label="Process"),
+                Action(id="error1", label="Handle Error"),
+                Action(id="action2", label="Continue"),  # Error leads to continue, not end
+            ],
+            flows=[
+                Flow(from_node="start", to_node="action1"),
+                Flow(from_node="action1", to_node="error1"),
+                Flow(from_node="error1", to_node="action2"),
+            ]
+        )
+
+        validator = ExceptionFlowValidator()
+        violations = validator.validate(diagram)
+
+        assert any("doesn't lead to proper termination" in v['description'].lower()
+                   for v in violations)
+
+    def test_compensation_without_trigger(self):
+        """Test compensation node without incoming flows"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                Action(id="action1", label="Action"),
+                Action(id="compensate", label="Compensate Transaction"),  # Isolated
+                FinalNode(id="end", node_type=NodeType.ACTIVITY_FINAL, label="End")
+            ],
+            flows=[
+                Flow(from_node="start", to_node="action1"),
+                Flow(from_node="action1", to_node="end"),
+                # compensate has no incoming flows
+            ]
+        )
+
+        validator = ExceptionFlowValidator()
+        violations = validator.validate(diagram)
+
+        compensation_violations = [v for v in violations if v['category'] == 'compensation']
+        assert len(compensation_violations) > 0
+
+    def test_proper_error_handling_passes(self):
+        """Test proper error handling passes"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                Action(id="action1", label="Process"),
+                DecisionNode(id="decision1", label="Success?"),
+                Action(id="error1", label="Handle Error"),
+                FinalNode(id="end", node_type=NodeType.ACTIVITY_FINAL, label="End")
+            ],
+            flows=[
+                Flow(from_node="start", to_node="action1"),
+                Flow(from_node="action1", to_node="decision1"),
+                Flow(from_node="decision1", to_node="end", guard="yes"),
+                Flow(from_node="decision1", to_node="error1", guard="no"),
+                Flow(from_node="error1", to_node="end"),  # Error leads to end
+            ]
+        )
+
+        validator = ExceptionFlowValidator()
+        violations = validator.validate(diagram)
+
+        # Should have minimal violations
+        high_violations = [v for v in violations if v['severity'] == 'high']
+        assert len(high_violations) == 0
+
+
+class TestCyclomaticComplexityValidator:
+    """Test cyclomatic complexity validator"""
+
+    def test_very_high_complexity(self):
+        """Test detection of very high complexity (>20)"""
+        nodes = [InitialNode(id="start", node_type=NodeType.INITIAL, label="Start")]
+
+        # Create 25 decision nodes
+        for i in range(25):
+            nodes.append(DecisionNode(id=f"decision{i}", label=f"Decision {i}"))
+            nodes.append(Action(id=f"action{i}", label=f"Action {i}"))
+
+        diagram = ActivityDiagram(name="test", nodes=nodes, flows=[])
+
+        validator = CyclomaticComplexityValidator()
+        violations = validator.validate(diagram)
+
+        complexity_violations = [v for v in violations if v['category'] == 'complexity']
+        assert len(complexity_violations) > 0
+
+        # Should have high severity for very high complexity
+        high_severity = [v for v in complexity_violations if v['severity'] == 'high']
+        assert len(high_severity) > 0
+        assert any('very high' in v['description'].lower() for v in high_severity)
+
+    def test_moderate_complexity(self):
+        """Test moderate complexity (6-10)"""
+        nodes = [InitialNode(id="start", node_type=NodeType.INITIAL, label="Start")]
+
+        # Create 8 decision nodes
+        for i in range(8):
+            nodes.append(DecisionNode(id=f"decision{i}", label=f"Decision {i}"))
+
+        diagram = ActivityDiagram(name="test", nodes=nodes, flows=[])
+
+        validator = CyclomaticComplexityValidator()
+        violations = validator.validate(diagram)
+
+        # Should have low severity for moderate complexity
+        complexity_violations = [v for v in violations if v['category'] == 'complexity']
+        if complexity_violations:
+            assert all(v['severity'] in ['low', 'medium'] for v in complexity_violations)
+
+    def test_deep_nesting_detection(self):
+        """Test detection of deep nesting"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                DecisionNode(id="d1", label="Level 1"),
+                DecisionNode(id="d2", label="Level 2"),
+                DecisionNode(id="d3", label="Level 3"),
+                DecisionNode(id="d4", label="Level 4"),
+                DecisionNode(id="d5", label="Level 5"),
+                Action(id="a1", label="Deep Action"),
+                FinalNode(id="end", node_type=NodeType.ACTIVITY_FINAL, label="End")
+            ],
+            flows=[
+                Flow(from_node="start", to_node="d1"),
+                Flow(from_node="d1", to_node="d2", guard="yes"),
+                Flow(from_node="d2", to_node="d3", guard="yes"),
+                Flow(from_node="d3", to_node="d4", guard="yes"),
+                Flow(from_node="d4", to_node="d5", guard="yes"),
+                Flow(from_node="d5", to_node="a1", guard="yes"),
+                Flow(from_node="a1", to_node="end"),
+                Flow(from_node="d1", to_node="end", guard="no"),
+                Flow(from_node="d2", to_node="end", guard="no"),
+                Flow(from_node="d3", to_node="end", guard="no"),
+                Flow(from_node="d4", to_node="end", guard="no"),
+                Flow(from_node="d5", to_node="end", guard="no"),
+            ]
+        )
+
+        validator = CyclomaticComplexityValidator()
+        violations = validator.validate(diagram)
+
+        nesting_violations = [v for v in violations if 'nesting' in v['description'].lower()]
+        assert len(nesting_violations) > 0
+
+    def test_many_parallel_paths(self):
+        """Test many parallel paths detection"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                      InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                      ForkNode(id="fork1", label="Fork 1"),
+                      ForkNode(id="fork2", label="Fork 2"),
+                  ] + [Action(id=f"action{i}", label=f"Action {i}") for i in range(10)],
+            flows=[
+                      Flow(from_node="start", to_node="fork1"),
+                  ] + [Flow(from_node="fork1", to_node=f"action{i}") for i in range(4)] +
+                  [Flow(from_node="fork2", to_node=f"action{i}") for i in range(4, 8)]
+        )
+
+        validator = CyclomaticComplexityValidator()
+        violations = validator.validate(diagram)
+
+        parallel_violations = [v for v in violations if 'parallel paths' in v['description'].lower()]
+        assert len(parallel_violations) > 0
+
+    def test_simple_diagram_passes(self):
+        """Test simple diagram passes complexity checks"""
+        diagram = ActivityDiagram(
+            name="test",
+            nodes=[
+                InitialNode(id="start", node_type=NodeType.INITIAL, label="Start"),
+                Action(id="action1", label="Action 1"),
+                Action(id="action2", label="Action 2"),
+                FinalNode(id="end", node_type=NodeType.ACTIVITY_FINAL, label="End")
+            ],
+            flows=[
+                Flow(from_node="start", to_node="action1"),
+                Flow(from_node="action1", to_node="action2"),
+                Flow(from_node="action2", to_node="end"),
+            ]
+        )
+
+        validator = CyclomaticComplexityValidator()
+        violations = validator.validate(diagram)
+
+        # Simple diagram should have no complexity violations
+        complexity_violations = [v for v in violations if v['category'] == 'complexity']
+        assert len(complexity_violations) == 0
 
 
 if __name__ == '__main__':

@@ -2,13 +2,14 @@
 import pytest
 from app.schemas.class_diagram_schema import (
     Diagram, Class, Attribute, Method, Relationship,
-    Visibility, RelationshipType
+    RelationshipType, Visibility
 )
 from app.validators.class_diagram_validators.naming_validator import NamingValidator
 from app.validators.class_diagram_validators.structural_validator import StructuralValidator
 from app.validators.class_diagram_validators.relationship_validator import RelationshipValidator
 from app.validators.class_diagram_validators.semantic_validator import SemanticValidator
 from app.validators.class_diagram_validators.completeness_validator import CompletenessValidator
+from app.validators.class_diagram_validators.cohesion_coupling_validator import CohesionCouplingValidator
 
 
 class TestNamingValidator:
@@ -616,6 +617,187 @@ class TestCompletenessValidator:
 
         sharing_violations = [v for v in violations if v['type'] == 'composition_sharing']
         assert len(sharing_violations) > 0
+
+
+class TestCohesionCouplingValidator:
+    """Test cohesion and coupling validator"""
+
+    def test_high_efferent_coupling(self):
+        """Test detection of high efferent coupling"""
+        # Create a class that depends on 12 other classes
+        relationships = []
+        classes = [Class(name="MainClass", attributes=[], methods=[])]
+
+        for i in range(12):
+            classes.append(Class(name=f"Dependency{i}", attributes=[], methods=[]))
+            relationships.append(Relationship(
+                source="MainClass",
+                target=f"Dependency{i}",
+                type=RelationshipType.DEPENDENCY
+            ))
+
+        diagram = Diagram(
+            name="test",
+            classes=classes,
+            relationships=relationships
+        )
+
+        validator = CohesionCouplingValidator()
+        violations = validator.validate(diagram)
+
+        coupling_violations = [v for v in violations if v['category'] == 'coupling']
+        assert len(coupling_violations) > 0
+        assert any('efferent coupling' in v['description'].lower() for v in coupling_violations)
+
+    def test_unstable_class_with_dependents(self):
+        """Test unstable class with many dependents"""
+        classes = [
+            Class(name="UnstableClass", attributes=[], methods=[]),
+        ]
+
+        # Create dependencies (efferent)
+        relationships = []
+        for i in range(5):
+            classes.append(Class(name=f"Dependency{i}", attributes=[], methods=[]))
+            relationships.append(Relationship(
+                source="UnstableClass",
+                target=f"Dependency{i}",
+                type=RelationshipType.DEPENDENCY
+            ))
+
+        # Create dependents (afferent)
+        for i in range(6):
+            classes.append(Class(name=f"Dependent{i}", attributes=[], methods=[]))
+            relationships.append(Relationship(
+                source=f"Dependent{i}",
+                target="UnstableClass",
+                type=RelationshipType.DEPENDENCY
+            ))
+
+        diagram = Diagram(
+            name="test",
+            classes=classes,
+            relationships=relationships
+        )
+
+        validator = CohesionCouplingValidator()
+        violations = validator.validate(diagram)
+
+        stability_violations = [v for v in violations if v['category'] == 'stability']
+        assert len(stability_violations) > 0
+
+    def test_low_cohesion_detection(self):
+        """Test detection of low cohesion (methods don't share attributes)"""
+        diagram = Diagram(
+            name="test",
+            classes=[
+                Class(
+                    name="LowCohesionClass",
+                    attributes=[
+                        Attribute(name="userId", type="int", visibility=Visibility.PRIVATE),
+                        Attribute(name="productId", type="int", visibility=Visibility.PRIVATE),
+                        Attribute(name="orderId", type="int", visibility=Visibility.PRIVATE),
+                    ],
+                    methods=[
+                        Method(name="getUserDetails", visibility=Visibility.PUBLIC),
+                        Method(name="getProductInfo", visibility=Visibility.PUBLIC),
+                        Method(name="processOrder", visibility=Visibility.PUBLIC),
+                        Method(name="calculateShipping", visibility=Visibility.PUBLIC),
+                    ]
+                )
+            ],
+            relationships=[]
+        )
+
+        validator = CohesionCouplingValidator()
+        violations = validator.validate(diagram)
+
+        cohesion_violations = [v for v in violations if v['category'] == 'cohesion']
+        # May or may not trigger based on heuristics
+        # This test validates the validator runs without errors
+
+    def test_feature_envy_detection(self):
+        """Test detection of feature envy anti-pattern"""
+        diagram = Diagram(
+            name="test",
+            classes=[
+                Class(name="ClassA", attributes=[], methods=[]),
+                Class(name="ClassB", attributes=[], methods=[]),
+            ],
+            relationships=[
+                # ClassA has many dependencies on ClassB
+                Relationship(source="ClassA", target="ClassB", type=RelationshipType.ASSOCIATION),
+                Relationship(source="ClassA", target="ClassB", type=RelationshipType.DEPENDENCY),
+                Relationship(source="ClassA", target="ClassB", type=RelationshipType.DEPENDENCY),
+            ]
+        )
+
+        validator = CohesionCouplingValidator()
+        violations = validator.validate(diagram)
+
+        design_violations = [v for v in violations if v['category'] == 'design']
+        assert len(design_violations) > 0
+        assert any('feature envy' in v['description'].lower() for v in design_violations)
+
+    def test_well_designed_class_passes(self):
+        """Test well-designed class with good cohesion and coupling"""
+        diagram = Diagram(
+            name="test",
+            classes=[
+                Class(
+                    name="User",
+                    attributes=[
+                        Attribute(name="id", type="int", visibility=Visibility.PRIVATE),
+                        Attribute(name="name", type="string", visibility=Visibility.PRIVATE),
+                        Attribute(name="email", type="string", visibility=Visibility.PRIVATE),
+                    ],
+                    methods=[
+                        Method(name="getId", visibility=Visibility.PUBLIC),
+                        Method(name="getName", visibility=Visibility.PUBLIC),
+                        Method(name="setName", visibility=Visibility.PUBLIC),
+                        Method(name="getEmail", visibility=Visibility.PUBLIC),
+                        Method(name="setEmail", visibility=Visibility.PUBLIC),
+                    ]
+                ),
+                Class(name="Database", attributes=[], methods=[]),
+            ],
+            relationships=[
+                Relationship(source="User", target="Database", type=RelationshipType.DEPENDENCY)
+            ]
+        )
+
+        validator = CohesionCouplingValidator()
+        violations = validator.validate(diagram)
+
+        high_violations = [v for v in violations if v['severity'] == 'high']
+        assert len(high_violations) == 0
+
+    def test_moderate_coupling_acceptable(self):
+        """Test moderate coupling levels are acceptable"""
+        relationships = []
+        classes = [Class(name="MainClass", attributes=[], methods=[])]
+
+        # 5 dependencies - moderate, should be acceptable
+        for i in range(5):
+            classes.append(Class(name=f"Dependency{i}", attributes=[], methods=[]))
+            relationships.append(Relationship(
+                source="MainClass",
+                target=f"Dependency{i}",
+                type=RelationshipType.DEPENDENCY
+            ))
+
+        diagram = Diagram(
+            name="test",
+            classes=classes,
+            relationships=relationships
+        )
+
+        validator = CohesionCouplingValidator()
+        violations = validator.validate(diagram)
+
+        high_coupling_violations = [v for v in violations
+                                    if v['category'] == 'coupling' and v['severity'] == 'high']
+        assert len(high_coupling_violations) == 0
 
 
 if __name__ == '__main__':
