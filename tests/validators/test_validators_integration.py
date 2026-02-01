@@ -50,7 +50,7 @@ class TestActivityValidatorIntegration:
         """
 
         engine = ValidationEngine()
-        result = engine.validate(content, diagram_type='activity', format='puml')
+        result = engine.validate(content, diagram_type='activity', format='plantuml')
 
         assert 'violations' in result
         assert 'diagram' in result
@@ -80,7 +80,7 @@ class TestClassValidatorIntegration:
         """
 
         engine = ValidationEngine()
-        result = engine.validate(content, diagram_type='class', format='puml')
+        result = engine.validate(content, diagram_type='class', format='plantuml')
 
         assert 'violations' in result
         assert 'diagram' in result

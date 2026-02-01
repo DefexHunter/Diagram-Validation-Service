@@ -1,5 +1,5 @@
 from app.validators.base_validator import AbstractValidator
-from app.schemas.sequence_diagram_schema import SequenceDiagram
+from app.schemas.sequence_diagram_schema import SequenceDiagram, FragmentType
 from typing import List, Dict
 
 
@@ -26,7 +26,7 @@ class FragmentValidator(AbstractValidator):
 
         for fragment in diagram.fragments:
             # Validate alt fragments have at least 2 operands
-            if fragment.type.lower() == 'alt':
+            if fragment.fragment_type == FragmentType.ALT:
                 if len(fragment.operands) < 2:
                     self._add_violation(
                         severity='high',
@@ -37,8 +37,8 @@ class FragmentValidator(AbstractValidator):
                     )
 
             # Validate loop fragments have guard conditions
-            if fragment.type.lower() == 'loop':
-                if not hasattr(fragment, 'guard') or not fragment.guard:
+            if fragment.fragment_type == FragmentType.LOOP:
+                if not fragment.operands or not fragment.operands[0].guard:
                     self._add_violation(
                         severity='medium',
                         category='fragment',
@@ -48,8 +48,8 @@ class FragmentValidator(AbstractValidator):
                     )
 
             # Check opt fragments
-            if fragment.type.lower() == 'opt':
-                if not hasattr(fragment, 'guard') or not fragment.guard:
+            if fragment.fragment_type == FragmentType.OPT:
+                if not fragment.operands or not fragment.operands[0].guard:
                     self._add_violation(
                         severity='low',
                         category='fragment',
@@ -108,12 +108,23 @@ class FragmentValidator(AbstractValidator):
 
     def _fragments_overlap(self, frag1, frag2) -> bool:
         """Check if two fragments overlap in message coverage"""
-        # Implement based on your fragment structure
-        # This is a placeholder - adjust based on how fragments track messages
-        if not (hasattr(frag1, 'messages') and hasattr(frag2, 'messages')):
-            return False
+        # Method 1: Check by message indices
+        if (frag1.start_message_index is not None and frag1.end_message_index is not None and
+                frag2.start_message_index is not None and frag2.end_message_index is not None):
+            # Check if ranges overlap
+            return not (frag1.end_message_index < frag2.start_message_index or
+                        frag2.end_message_index < frag1.start_message_index)
 
-        frag1_messages = set(frag1.messages)
-        frag2_messages = set(frag2.messages)
+        # Method 2: Check by message IDs in operands
+        frag1_messages = set()
+        for operand in frag1.operands:
+            if hasattr(operand, 'messages'):
+                frag1_messages.update(operand.messages)
 
+        frag2_messages = set()
+        for operand in frag2.operands:
+            if hasattr(operand, 'messages'):
+                frag2_messages.update(operand.messages)
+
+        # Check if there's any intersection
         return bool(frag1_messages & frag2_messages)

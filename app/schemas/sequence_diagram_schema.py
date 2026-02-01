@@ -12,6 +12,23 @@ class MessageType(Enum):
     DESTROY = "destroy"
 
 
+class FragmentType(Enum):
+    """Types of Combined Fragments in UML 2.x"""
+    ALT = "alt"          # Alternative (if-then-else)
+    OPT = "opt"          # Optional (if with no else)
+    LOOP = "loop"        # Loop/iteration
+    BREAK = "break"      # Break from enclosing fragment
+    PAR = "par"          # Parallel execution
+    CRITICAL = "critical"  # Critical region (atomic)
+    NEG = "neg"          # Negative/invalid scenario
+    ASSERT = "assert"    # Assertion
+    STRICT = "strict"    # Strict sequencing
+    SEQ = "seq"          # Weak sequencing
+    IGNORE = "ignore"    # Ignored messages
+    CONSIDER = "consider"  # Considered messages
+    REF = "ref"          # Reference to another interaction
+
+
 @dataclass
 class Participant:
     name: str
@@ -43,14 +60,35 @@ class Note:
 
 
 @dataclass
+class InteractionOperand:
+    """Operand within a combined fragment (e.g., if/else branches)"""
+    guard: Optional[str] = None  # Guard condition (e.g., "[x > 0]")
+    messages: List[str] = field(default_factory=list)  # Message IDs in this operand
+    min_occurs: Optional[int] = None  # For loop: minimum iterations
+    max_occurs: Optional[int] = None  # For loop: maximum iterations
+
+
+@dataclass
+class CombinedFragment:
+    """UML Combined Fragment (interaction operator)"""
+    id: str
+    fragment_type: FragmentType
+    name: Optional[str] = None
+    operands: List[InteractionOperand] = field(default_factory=list)
+    covered_lifelines: List[str] = field(default_factory=list)  # Participants covered
+    nested_fragments: List['CombinedFragment'] = field(default_factory=list)
+    start_message_index: Optional[int] = None  # For message range tracking
+    end_message_index: Optional[int] = None
+
+
+@dataclass
 class SequenceDiagram(BaseDiagram):
     participants: List[Participant] = field(default_factory=list)
     messages: List[Message] = field(default_factory=list)
     activations: List[ActivationBox] = field(default_factory=list)
     notes: List[Note] = field(default_factory=list)
+    fragments: List[CombinedFragment] = field(default_factory=list)
     diagram_type: DiagramType = field(default=DiagramType.SEQUENCE, init=False)
-
-
 
     def get_elements(self) -> List[Any]:
         """Return all diagram elements for validation"""
@@ -58,7 +96,8 @@ class SequenceDiagram(BaseDiagram):
                 self.participants +
                 self.messages +
                 self.activations +
-                self.notes
+                self.notes +
+                self.fragments
         )
 
     def to_dict(self) -> Dict[str, Any]:
@@ -95,5 +134,46 @@ class SequenceDiagram(BaseDiagram):
                     'position': n.position,
                     'participant': n.participant
                 } for n in self.notes
+            ],
+            'fragments': [
+                {
+                    'id': f.id,
+                    'type': f.fragment_type.value,
+                    'name': f.name,
+                    'operands': [
+                        {
+                            'guard': op.guard,
+                            'messages': op.messages,
+                            'min_occurs': op.min_occurs,
+                            'max_occurs': op.max_occurs
+                        } for op in f.operands
+                    ],
+                    'covered_lifelines': f.covered_lifelines,
+                    'start_message_index': f.start_message_index,
+                    'end_message_index': f.end_message_index,
+                    'nested_fragments': self._serialize_nested_fragments(f.nested_fragments)
+                } for f in self.fragments
             ]
         }
+
+    def _serialize_nested_fragments(self, fragments: List[CombinedFragment]) -> List[Dict[str, Any]]:
+        """Recursively serialize nested fragments"""
+        return [
+            {
+                'id': f.id,
+                'type': f.fragment_type.value,
+                'name': f.name,
+                'operands': [
+                    {
+                        'guard': op.guard,
+                        'messages': op.messages,
+                        'min_occurs': op.min_occurs,
+                        'max_occurs': op.max_occurs
+                    } for op in f.operands
+                ],
+                'covered_lifelines': f.covered_lifelines,
+                'start_message_index': f.start_message_index,
+                'end_message_index': f.end_message_index,
+                'nested_fragments': self._serialize_nested_fragments(f.nested_fragments)
+            } for f in fragments
+        ]

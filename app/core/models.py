@@ -5,6 +5,7 @@ from enum import Enum
 class DiagramFormat(str, Enum):
     PLANTUML = "plantuml"
     MERMAID = "mermaid"
+    XMI = "xmi"
 
 class DiagramType(str, Enum):
     CLASS = "class"

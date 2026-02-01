@@ -1,7 +1,8 @@
 """Comprehensive tests for all sequence diagram validators"""
 import pytest
 from app.schemas.sequence_diagram_schema import (
-    SequenceDiagram, Participant, Message, MessageType, ActivationBox
+    SequenceDiagram, Participant, Message, MessageType, ActivationBox,
+    CombinedFragment, FragmentType, InteractionOperand
 )
 from app.validators.sequence_diagram_validators.message_validator import MessageValidator
 from app.validators.sequence_diagram_validators.lifeline_validator import LifelineValidator
@@ -9,6 +10,7 @@ from app.validators.sequence_diagram_validators.timing_validator import TimingVa
 from app.validators.sequence_diagram_validators.completeness_validator import CompletenessValidator
 from app.validators.sequence_diagram_validators.sequence_flow_validator import SequenceFlowValidator
 from app.validators.sequence_diagram_validators.activation_validator import ActivationValidator
+from app.validators.sequence_diagram_validators.fragment_validator import FragmentValidator
 
 
 
@@ -541,40 +543,373 @@ class TestCompletenessValidator:
 
 
 class TestFragmentValidator:
-    """Test fragment validator (alt/loop/opt)"""
+    """Test Combined Fragment validation in sequence diagrams"""
 
-    def test_alt_fragment_with_single_operand(self):
-        """Test detection of alt with only one branch"""
-        # Note: This test assumes your schema has been extended with fragments
-        # If not yet implemented, skip this test or create a mock
-        pytest.skip("Fragment support not yet in schema - placeholder test")
+    @pytest.fixture
+    def basic_diagram(self):
+        """Create a basic diagram with participants and messages"""
+        return SequenceDiagram(
+            name="test",
+            participants=[
+                Participant(name="User"),
+                Participant(name="System"),
+                Participant(name="Database")
+            ],
+            messages=[
+                Message(from_participant="User", to_participant="System",
+                        label="request()", message_type=MessageType.SYNC, sequence_number=1),
+                Message(from_participant="System", to_participant="Database",
+                        label="query()", message_type=MessageType.SYNC, sequence_number=2),
+                Message(from_participant="Database", to_participant="System",
+                        label="result", message_type=MessageType.RETURN, sequence_number=3),
+                Message(from_participant="System", to_participant="User",
+                        label="response()", message_type=MessageType.RETURN, sequence_number=4)
+            ]
+        )
 
-        # diagram = SequenceDiagram(
-        #     name="test",
-        #     participants=[Participant(name="A"), Participant(name="B")],
-        #     messages=[],
-        #     fragments=[
-        #         Fragment(type="alt", operands=[...])  # Only 1 operand
-        #     ]
-        # )
-        #
-        # validator = FragmentValidator()
-        # violations = validator.validate(diagram)
-        #
-        # assert any('alt' in v['description'].lower() and 'operand' in v['description'].lower()
-        #           for v in violations)
+    def test_alt_fragment_with_single_operand(self, basic_diagram):
+        """Test that alt fragments with only one operand are flagged"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='alt1',
+                fragment_type=FragmentType.ALT,
+                name='check_condition',
+                operands=[
+                    InteractionOperand(guard='[success]', messages=['1'])
+                ],  # Only 1 operand - should violate
+                covered_lifelines=['User', 'System']
+            )
+        ]
 
-    def test_loop_without_guard(self):
-        """Test loop fragment without guard condition"""
-        pytest.skip("Fragment support not yet in schema - placeholder test")
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
 
-    def test_nested_fragments_depth(self):
-        """Test deeply nested fragments detection"""
-        pytest.skip("Fragment support not yet in schema - placeholder test")
+        # Should detect alt with insufficient operands
+        alt_violations = [v for v in violations if 'operand' in v.get('description', '').lower()]
+        assert len(alt_violations) == 1
+        assert 'only 1 operand' in alt_violations[0]['description'].lower()
+        assert alt_violations[0]['severity'] == 'high'
 
-    def test_valid_fragments_pass(self):
-        """Test valid fragments pass validation"""
-        pytest.skip("Fragment support not yet in schema - placeholder test")
+    def test_loop_fragment_missing_guard_condition(self, basic_diagram):
+        """Test that loop fragments without guard conditions are flagged"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='loop1',
+                fragment_type=FragmentType.LOOP,
+                name='polling_loop',
+                operands=[
+                    InteractionOperand(guard=None, messages=['1', '2'])  # No guard
+                ],
+                covered_lifelines=['System', 'Database']
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should detect missing loop guard
+        loop_violations = [v for v in violations if 'loop' in v.get('element', '').lower()
+                           and 'guard' in v.get('description', '').lower()]
+        assert len(loop_violations) == 1
+        assert 'missing guard condition' in loop_violations[0]['description'].lower()
+        assert loop_violations[0]['severity'] == 'medium'
+
+    def test_excessive_fragment_nesting_depth(self, basic_diagram):
+        """Test that deeply nested fragments are flagged"""
+        # Create deeply nested fragments (depth 4)
+        level_4 = CombinedFragment(
+            id='frag4',
+            fragment_type=FragmentType.OPT,
+            name='level4',
+            operands=[InteractionOperand(guard='[condition4]', messages=['4'])]
+        )
+        level_3 = CombinedFragment(
+            id='frag3',
+            fragment_type=FragmentType.ALT,
+            name='level3',
+            operands=[
+                InteractionOperand(guard='[a]', messages=['3']),
+                InteractionOperand(guard='[b]', messages=[])
+            ],
+            nested_fragments=[level_4]
+        )
+        level_2 = CombinedFragment(
+            id='frag2',
+            fragment_type=FragmentType.LOOP,
+            name='level2',
+            operands=[InteractionOperand(guard='[while true]', messages=['2'])],
+            nested_fragments=[level_3]
+        )
+        level_1 = CombinedFragment(
+            id='frag1',
+            fragment_type=FragmentType.ALT,
+            name='level1',
+            operands=[
+                InteractionOperand(guard='[x]', messages=['1']),
+                InteractionOperand(guard='[y]', messages=[])
+            ],
+            nested_fragments=[level_2]
+        )
+
+        basic_diagram.fragments = [level_1]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should detect excessive nesting (depth > 3)
+        nesting_violations = [v for v in violations if 'nested' in v.get('description', '').lower()
+                              and v.get('category') == 'complexity']
+        assert len(nesting_violations) >= 1
+        assert '4 levels deep' in nesting_violations[0]['description'].lower()
+        assert nesting_violations[0]['severity'] == 'medium'
+
+    def test_overlapping_fragments_detected(self, basic_diagram):
+        """Test that overlapping fragments covering same messages are flagged"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='frag1',
+                fragment_type=FragmentType.ALT,
+                name='fragment1',
+                operands=[
+                    InteractionOperand(guard='[path1]', messages=['1', '2']),
+                    InteractionOperand(guard='[path2]', messages=['3'])
+                ],
+                covered_lifelines=['User', 'System'],
+                start_message_index=0,
+                end_message_index=2
+            ),
+            CombinedFragment(
+                id='frag2',
+                fragment_type=FragmentType.OPT,
+                name='fragment2',
+                operands=[
+                    InteractionOperand(guard='[optional]', messages=['1', '2'])
+                ],
+                covered_lifelines=['User', 'System'],
+                start_message_index=0,
+                end_message_index=1  # Overlaps with frag1
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should detect overlapping fragments
+        overlap_violations = [v for v in violations if 'overlap' in v.get('description', '').lower()]
+        assert len(overlap_violations) == 1
+        assert 'overlapping fragments' in overlap_violations[0]['description'].lower()
+        assert overlap_violations[0]['severity'] == 'high'
+
+    def test_valid_alt_fragment_with_two_operands(self, basic_diagram):
+        """Test that valid alt fragment with 2+ operands passes"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='alt1',
+                fragment_type=FragmentType.ALT,
+                name='valid_alt',
+                operands=[
+                    InteractionOperand(guard='[success]', messages=['1', '2']),
+                    InteractionOperand(guard='[failure]', messages=['3', '4'])
+                ],
+                covered_lifelines=['User', 'System', 'Database']
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should NOT have any alt operand violations
+        alt_violations = [v for v in violations if 'alt' in v.get('element', '').lower()
+                          and 'operand' in v.get('description', '').lower()]
+        assert len(alt_violations) == 0
+
+    def test_valid_loop_fragment_with_guard(self, basic_diagram):
+        """Test that loop fragment with guard condition passes"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='loop1',
+                fragment_type=FragmentType.LOOP,
+                name='valid_loop',
+                operands=[
+                    InteractionOperand(
+                        guard='[hasMoreItems]',
+                        messages=['2', '3'],
+                        min_occurs=0,
+                        max_occurs=10
+                    )
+                ],
+                covered_lifelines=['System', 'Database']
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should NOT have loop guard violations
+        loop_violations = [v for v in violations if 'loop' in v.get('element', '').lower()
+                           and 'guard' in v.get('description', '').lower()]
+        assert len(loop_violations) == 0
+
+    def test_opt_fragment_without_guard_warning(self, basic_diagram):
+        """Test that opt fragment without guard gets low severity warning"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='opt1',
+                fragment_type=FragmentType.OPT,
+                name='optional_behavior',
+                operands=[
+                    InteractionOperand(guard=None, messages=['2'])  # No guard
+                ],
+                covered_lifelines=['System']
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should have low severity warning for opt without guard
+        opt_violations = [v for v in violations if 'opt' in v.get('element', '').lower()
+                          and 'guard' in v.get('description', '').lower()]
+        assert len(opt_violations) == 1
+        assert opt_violations[0]['severity'] == 'low'
+
+    def test_no_fragments_no_violations(self, basic_diagram):
+        """Test that diagram without fragments has no fragment violations"""
+        # Don't add any fragments
+        basic_diagram.fragments = []
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should have no violations
+        assert len(violations) == 0
+
+    def test_acceptable_nesting_depth(self, basic_diagram):
+        """Test that nesting depth of 3 or less is acceptable"""
+        # Create nesting at exactly depth 3 (acceptable)
+        level_3 = CombinedFragment(
+            id='frag3',
+            fragment_type=FragmentType.OPT,
+            name='level3',
+            operands=[InteractionOperand(guard='[c]', messages=['3'])]
+        )
+        level_2 = CombinedFragment(
+            id='frag2',
+            fragment_type=FragmentType.ALT,
+            name='level2',
+            operands=[
+                InteractionOperand(guard='[a]', messages=['2']),
+                InteractionOperand(guard='[b]', messages=[])
+            ],
+            nested_fragments=[level_3]
+        )
+        level_1 = CombinedFragment(
+            id='frag1',
+            fragment_type=FragmentType.LOOP,
+            name='level1',
+            operands=[InteractionOperand(guard='[while x]', messages=['1'])],
+            nested_fragments=[level_2]
+        )
+
+        basic_diagram.fragments = [level_1]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should NOT have nesting violations (depth 3 is acceptable)
+        nesting_violations = [v for v in violations if 'nested' in v.get('description', '').lower()]
+        assert len(nesting_violations) == 0
+
+    def test_multiple_alt_fragments_no_overlap(self, basic_diagram):
+        """Test that multiple non-overlapping alt fragments are valid"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='alt1',
+                fragment_type=FragmentType.ALT,
+                name='first_choice',
+                operands=[
+                    InteractionOperand(guard='[x]', messages=['1']),
+                    InteractionOperand(guard='[y]', messages=['2'])
+                ],
+                covered_lifelines=['User', 'System'],
+                start_message_index=0,
+                end_message_index=1
+            ),
+            CombinedFragment(
+                id='alt2',
+                fragment_type=FragmentType.ALT,
+                name='second_choice',
+                operands=[
+                    InteractionOperand(guard='[a]', messages=['3']),
+                    InteractionOperand(guard='[b]', messages=['4'])
+                ],
+                covered_lifelines=['System', 'Database'],
+                start_message_index=2,
+                end_message_index=3  # No overlap with alt1
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Should NOT have overlap violations
+        overlap_violations = [v for v in violations if 'overlap' in v.get('description', '').lower()]
+        assert len(overlap_violations) == 0
+
+    def test_break_fragment_structure(self, basic_diagram):
+        """Test break fragment validation"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='loop1',
+                fragment_type=FragmentType.LOOP,
+                name='main_loop',
+                operands=[
+                    InteractionOperand(guard='[while processing]', messages=['1', '2'])
+                ],
+                nested_fragments=[
+                    CombinedFragment(
+                        id='break1',
+                        fragment_type=FragmentType.BREAK,
+                        name='error_break',
+                        operands=[
+                            InteractionOperand(guard='[error occurred]', messages=['3'])
+                        ],
+                        covered_lifelines=['System']
+                    )
+                ]
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Break fragments are valid when nested in loops
+        # Should have no critical violations
+        critical_violations = [v for v in violations if v.get('severity') == 'critical']
+        assert len(critical_violations) == 0
+
+    def test_par_fragment_with_multiple_operands(self, basic_diagram):
+        """Test parallel fragment with concurrent operations"""
+        basic_diagram.fragments = [
+            CombinedFragment(
+                id='par1',
+                fragment_type=FragmentType.PAR,
+                name='parallel_processing',
+                operands=[
+                    InteractionOperand(guard=None, messages=['1', '2']),  # Thread 1
+                    InteractionOperand(guard=None, messages=['3', '4'])  # Thread 2
+                ],
+                covered_lifelines=['System', 'Database']
+            )
+        ]
+
+        validator = FragmentValidator()
+        violations = validator.validate(basic_diagram)
+
+        # Par fragments don't require guards (parallel execution)
+        # Should have no violations for missing guards
+        guard_violations = [v for v in violations if 'guard' in v.get('description', '').lower()]
+        assert len(guard_violations) == 0
 
 
 class TestSequenceFlowValidator:
