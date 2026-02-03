@@ -126,6 +126,9 @@ class CyclomaticComplexityValidator(AbstractValidator):
 
         outgoing = diagram.get_outgoing_flows(current_node_id)
 
+        if not outgoing:
+            return current_depth
+
         max_child_depth = current_depth
         for flow in outgoing:
             child_depth = self._calculate_max_nesting_depth(diagram, flow.to_node, current_depth, visited.copy())

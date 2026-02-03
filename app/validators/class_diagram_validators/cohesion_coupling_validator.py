@@ -24,7 +24,7 @@ class CohesionCouplingValidator(AbstractValidator):
             # Afferent coupling (Ca): number of classes that depend on this class
             afferent = self._count_afferent_coupling(diagram, cls.name)
 
-            # High efferent coupling = class depends on too many others
+            # ✅ IMPROVED: Report high efferent coupling
             if efferent > 10:
                 self._add_violation(
                     severity='high',
@@ -42,18 +42,52 @@ class CohesionCouplingValidator(AbstractValidator):
                     suggestion="Consider reducing dependencies through abstraction."
                 )
 
-            # Calculate instability (I = Ce / (Ce + Ca))
-            if efferent + afferent > 0:
-                instability = efferent / (efferent + afferent)
+            # ✅ IMPROVED: Calculate and report instability
+            total_coupling = efferent + afferent
 
-                # Classes with high instability and many dependents are problematic
+            if total_coupling > 0:
+                instability = efferent / total_coupling
+
+                # ✅ Check multiple problematic scenarios
+
+                # Scenario 1: High instability with many dependents (original check)
                 if instability > 0.8 and afferent > 5:
                     self._add_violation(
                         severity='medium',
                         category='stability',
                         element=cls.name,
-                        description=f"Unstable class with many dependents (I={instability:.2f}, Ca={afferent})",
+                        description=f"Unstable class with many dependents (Instability={instability:.2f}, Ca={afferent})",
                         suggestion="Make this class more stable or reduce its dependents."
+                    )
+
+                # ✅ Scenario 2: High instability with moderate dependents
+                elif instability > 0.75 and afferent >= 3:
+                    self._add_violation(
+                        severity='low',
+                        category='stability',
+                        element=cls.name,
+                        description=f"Moderately unstable class with dependents (Instability={instability:.2f}, Ca={afferent})",
+                        suggestion="Consider stabilizing this class to reduce ripple effects."
+                    )
+
+                # ✅ Scenario 3: Perfect instability (I=1.0) with any dependents
+                elif instability == 1.0 and afferent > 0:
+                    self._add_violation(
+                        severity='medium',
+                        category='stability',
+                        element=cls.name,
+                        description=f"Maximally unstable class with dependents (Instability=1.0, Ca={afferent})",
+                        suggestion="This class has no incoming dependencies but many outgoing. Consider if it should depend on abstractions instead."
+                    )
+
+                # ✅ Scenario 4: High total coupling
+                elif total_coupling > 15:
+                    self._add_violation(
+                        severity='medium',
+                        category='coupling',
+                        element=cls.name,
+                        description=f"High total coupling: Ce={efferent}, Ca={afferent}, Total={total_coupling}",
+                        suggestion="Class is highly interconnected. Consider breaking it down or introducing interfaces."
                     )
 
     def _check_cohesion_metrics(self, diagram: Diagram):
@@ -62,17 +96,28 @@ class CohesionCouplingValidator(AbstractValidator):
             if len(cls.methods) < 2:
                 continue  # Need at least 2 methods
 
-            # Simplified LCOM: check if methods share attributes
+            # ✅ IMPROVED: Better heuristic for method-attribute relationships
             method_attribute_usage = {}
 
             for method in cls.methods:
-                # Simple heuristic: check if method name relates to attributes
                 used_attributes = set()
+                method_name_lower = method.name.lower()
 
                 for attr in cls.attributes:
-                    # Check if attribute name appears in method name (simple heuristic)
-                    if attr.name.lower() in method.name.lower():
+                    attr_name_lower = attr.name.lower()
+
+                    # Check multiple heuristics:
+                    # 1. Attribute name in method name
+                    if attr_name_lower in method_name_lower:
                         used_attributes.add(attr.name)
+                    # 2. Method name in attribute name
+                    elif method_name_lower.replace('get', '').replace('set', '') in attr_name_lower:
+                        used_attributes.add(attr.name)
+                    # 3. Check for common prefixes (get/set/is)
+                    elif method_name_lower.startswith('get') or method_name_lower.startswith('set'):
+                        clean_method = method_name_lower.replace('get', '').replace('set', '')
+                        if clean_method == attr_name_lower:
+                            used_attributes.add(attr.name)
 
                 method_attribute_usage[method.name] = used_attributes
 
@@ -96,13 +141,30 @@ class CohesionCouplingValidator(AbstractValidator):
             if total_pairs > 0:
                 lcom = non_shared_pairs / total_pairs
 
-                if lcom > 0.8:
+                # ✅ IMPROVED: Graduated severity
+                if lcom > 0.9:
+                    self._add_violation(
+                        severity='high',
+                        category='cohesion',
+                        element=cls.name,
+                        description=f"Very low cohesion detected (LCOM={lcom:.2f})",
+                        suggestion="Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+                    )
+                elif lcom > 0.8:
                     self._add_violation(
                         severity='medium',
                         category='cohesion',
                         element=cls.name,
                         description=f"Low cohesion detected (LCOM={lcom:.2f})",
-                        suggestion="Methods don't share attributes. Consider splitting into multiple classes."
+                        suggestion="Methods don't share many attributes. Consider splitting into multiple classes."
+                    )
+                elif lcom > 0.6:
+                    self._add_violation(
+                        severity='low',
+                        category='cohesion',
+                        element=cls.name,
+                        description=f"Moderate cohesion (LCOM={lcom:.2f})",
+                        suggestion="Consider if this class has a single, well-defined responsibility."
                     )
 
     def _check_feature_envy(self, diagram: Diagram):

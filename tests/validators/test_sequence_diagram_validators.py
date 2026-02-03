@@ -1119,14 +1119,18 @@ class TestSequenceFlowValidator:
 class TestActivationValidator:
     """Test activation box validator"""
 
-    def test_activation_without_end(self):
+    def test_activation_without_end_line(self):
         """Test activation without end line"""
         diagram = SequenceDiagram(
             name="test",
             participants=[Participant(name="Service")],
             messages=[],
             activations=[
-                ActivationBox(participant="Service", start_line=1, end_line=None)
+                ActivationBox(
+                    participant="Service",
+                    start_line=1,
+                    end_line=None  # ✅ No end
+                )
             ]
         )
 
@@ -1137,14 +1141,60 @@ class TestActivationValidator:
         assert len(activation_violations) > 0
         assert any('no end' in v['description'].lower() for v in activation_violations)
 
-    def test_activation_end_before_start(self):
-        """Test activation with invalid range"""
+    def test_activation_without_end_message(self):
+        """Test activation without end message"""
         diagram = SequenceDiagram(
             name="test",
             participants=[Participant(name="Service")],
             messages=[],
             activations=[
-                ActivationBox(participant="Service", start_line=10, end_line=5)  # Invalid
+                ActivationBox(
+                    participant="Service",
+                    start_message=1,
+                    end_message=None  # ✅ No end
+                )
+            ]
+        )
+
+        validator = ActivationValidator()
+        violations = validator.validate(diagram)
+
+        activation_violations = [v for v in violations if v['category'] == 'activation']
+        assert len(activation_violations) > 0
+        assert any('no end' in v['description'].lower() for v in activation_violations)
+
+    def test_activation_end_before_start_lines(self):
+        """Test activation with invalid line range"""
+        diagram = SequenceDiagram(
+            name="test",
+            participants=[Participant(name="Service")],
+            messages=[],
+            activations=[
+                ActivationBox(
+                    participant="Service",
+                    start_line=10,
+                    end_line=5  # ✅ Invalid
+                )
+            ]
+        )
+
+        validator = ActivationValidator()
+        violations = validator.validate(diagram)
+
+        assert any('before or same as start' in v['description'].lower() for v in violations)
+
+    def test_activation_end_before_start_messages(self):
+        """Test activation with invalid message range"""
+        diagram = SequenceDiagram(
+            name="test",
+            participants=[Participant(name="Service")],
+            messages=[],
+            activations=[
+                ActivationBox(
+                    participant="Service",
+                    start_message=10,
+                    end_message=5  # ✅ Invalid
+                )
             ]
         )
 
@@ -1160,7 +1210,11 @@ class TestActivationValidator:
             participants=[Participant(name="Service")],
             messages=[],
             activations=[
-                ActivationBox(participant="Service", start_line=1, end_line=2)  # Very short
+                ActivationBox(
+                    participant="Service",
+                    start_line=1,
+                    end_line=2  # ✅ Very short
+                )
             ]
         )
 
@@ -1177,7 +1231,7 @@ class TestActivationValidator:
             messages=[],
             activations=[
                 ActivationBox(participant="Service", start_line=1, end_line=10),
-                ActivationBox(participant="Service", start_line=5, end_line=15)  # Overlaps
+                ActivationBox(participant="Service", start_line=5, end_line=15)  # ✅ Overlaps
             ]
         )
 
@@ -1195,7 +1249,7 @@ class TestActivationValidator:
             messages=[],
             activations=[
                 ActivationBox(participant="Service", start_line=1, end_line=10),
-                ActivationBox(participant="Service", start_line=3, end_line=7)  # Nested inside
+                ActivationBox(participant="Service", start_line=3, end_line=7)  # ✅ Nested inside
             ]
         )
 
@@ -1210,7 +1264,7 @@ class TestActivationValidator:
         diagram = SequenceDiagram(
             name="test",
             participants=[Participant(name="Service")],
-            messages=[],  # No messages
+            messages=[],  # ✅ No messages
             activations=[
                 ActivationBox(participant="Service", start_line=1, end_line=5)
             ]
@@ -1220,7 +1274,7 @@ class TestActivationValidator:
         violations = validator.validate(diagram)
 
         assert any('no corresponding incoming messages' in v['description'].lower()
-                   for v in violations)
+                  for v in violations)
 
     def test_valid_activations_pass(self):
         """Test valid activations pass validation"""
@@ -1241,6 +1295,45 @@ class TestActivationValidator:
             ],
             activations=[
                 ActivationBox(participant="Server", start_line=1, end_line=5)
+            ]
+        )
+
+        validator = ActivationValidator()
+        violations = validator.validate(diagram)
+
+        serious_violations = [v for v in violations if v['severity'] in ['high', 'critical']]
+        assert len(serious_violations) == 0
+
+    def test_message_based_activation_valid(self):
+        """Test message-based activation tracking"""
+        diagram = SequenceDiagram(
+            name="test",
+            participants=[
+                Participant(name="Client"),
+                Participant(name="Server")
+            ],
+            messages=[
+                Message(
+                    sequence_number=1,
+                    from_participant="Client",
+                    to_participant="Server",
+                    label="request",
+                    message_type=MessageType.SYNC
+                ),
+                Message(
+                    sequence_number=2,
+                    from_participant="Server",
+                    to_participant="Client",
+                    label="response",
+                    message_type=MessageType.RETURN
+                )
+            ],
+            activations=[
+                ActivationBox(
+                    participant="Server",
+                    start_message=1,  # ✅ Message-based
+                    end_message=2
+                )
             ]
         )
 

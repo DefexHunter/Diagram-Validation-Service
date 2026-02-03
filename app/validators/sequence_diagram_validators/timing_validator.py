@@ -1,161 +1,109 @@
-"""Timing and order validator for sequence diagrams"""
-from app.schemas.sequence_diagram_schema import SequenceDiagram, MessageType
 from app.validators.base_validator import AbstractValidator
+from app.schemas.sequence_diagram_schema import SequenceDiagram, MessageType
 from typing import List, Dict
 
 
 class TimingValidator(AbstractValidator):
-    """Validates message timing, order, and temporal consistency"""
+    """Validates timing, ordering, and lifecycle of messages"""
 
     def validate(self, diagram: SequenceDiagram) -> List[Dict]:
         self.reset()
 
         self._check_return_without_call(diagram)
-        self._check_message_to_self(diagram)
-        self._check_activation_consistency(diagram)
-        self._check_create_message_placement(diagram)
-        self._check_destroy_message_placement(diagram)
-        self._check_message_sequence_numbers(diagram)
+        self._check_self_message_naming(diagram)
+        self._check_activation_boxes(diagram)
+        self._check_message_after_destroy(diagram)
+        self._check_sequence_numbers(diagram)
 
         return self.violations
 
     def _check_return_without_call(self, diagram: SequenceDiagram):
-        """Check for return messages without corresponding call"""
-        # Track active calls
-        active_calls = {}  # (from, to) -> message
-
+        """Check for return messages without corresponding calls"""
+        calls = {}
+        
         for msg in diagram.messages:
-            key = (msg.from_participant, msg.to_participant)
-            reverse_key = (msg.to_participant, msg.from_participant)
-
-            if msg.message_type in [MessageType.SYNC, MessageType.ASYNC]:
-                # Record call
-                active_calls[key] = msg
-
+            pair = (msg.from_participant, msg.to_participant)
+            reverse_pair = (msg.to_participant, msg.from_participant)
+            
+            if msg.message_type == MessageType.SYNC:
+                calls[pair] = calls.get(pair, 0) + 1
             elif msg.message_type == MessageType.RETURN:
-                # Check if there's a corresponding call
-                if reverse_key not in active_calls:
+                if reverse_pair not in calls or calls[reverse_pair] == 0:
                     self._add_violation(
                         severity='medium',
                         category='timing',
-                        element=f'{msg.from_participant} → {msg.to_participant}',
-                        description=f'Return message from "{msg.from_participant}" to "{msg.to_participant}" has no corresponding call',
-                        suggestion='Ensure return messages correspond to previous call messages'
+                        element=f"{msg.from_participant} → {msg.to_participant}",
+                        description=f"Return message without corresponding call",
+                        suggestion="Ensure each return message has a preceding synchronous call"
                     )
                 else:
-                    # Clear the call
-                    del active_calls[reverse_key]
+                    calls[reverse_pair] -= 1
 
-    def _check_message_to_self(self, diagram: SequenceDiagram):
-        """Check self-messages for validity"""
+    def _check_self_message_naming(self, diagram: SequenceDiagram):
+        """Check that self-messages have labels"""
         for msg in diagram.messages:
             if msg.from_participant == msg.to_participant:
-                # Self-message should have a label
-                if not msg.label or msg.label.strip() == '':
+                if not msg.label or len(msg.label.strip()) == 0:
                     self._add_violation(
                         severity='low',
                         category='naming',
                         element=msg.from_participant,
-                        description=f'Self-message in "{msg.from_participant}" has no label',
-                        suggestion='Add a descriptive label to self-messages for clarity'
+                        description=f"Self-message on '{msg.from_participant}' has no label",
+                        suggestion="Add a descriptive label to clarify the internal operation"
                     )
 
-    def _check_activation_consistency(self, diagram: SequenceDiagram):
-        """Check activation box consistency"""
-        activation_stack = {}  # participant -> count
-
+    def _check_activation_boxes(self, diagram: SequenceDiagram):
+        """Check for activations without deactivation"""
         for activation in diagram.activations:
-            participant = activation.participant
-
-            if activation.start:
-                # Start activation
-                activation_stack[participant] = activation_stack.get(participant, 0) + 1
-
-            if activation.end:
-                # End activation
-                if participant not in activation_stack or activation_stack[participant] == 0:
-                    self._add_violation(
-                        severity='medium',
-                        category='activation',
-                        element=participant,
-                        description=f'Deactivation without corresponding activation for "{participant}"',
-                        suggestion='Ensure activate/deactivate pairs are balanced'
-                    )
-                else:
-                    activation_stack[participant] -= 1
-
-        # Check for unclosed activations
-        for participant, count in activation_stack.items():
-            if count > 0:
+            # Check both line-based and message-based
+            has_end = False
+            
+            if activation.start_line is not None:
+                if activation.end_line is not None:
+                    has_end = True
+            
+            if activation.start_message is not None:
+                if activation.end_message is not None:
+                    has_end = True
+            
+            if not has_end:
                 self._add_violation(
                     severity='low',
                     category='activation',
-                    element=participant,
-                    description=f'Participant "{participant}" has {count} unclosed activation(s)',
-                    suggestion='Add deactivate statement to close activation'
+                    element=activation.participant,
+                    description=f"Activation on '{activation.participant}' has no deactivation",
+                    suggestion="Add corresponding deactivation or end point"
                 )
 
-    def _check_create_message_placement(self, diagram: SequenceDiagram):
-        """Check that create messages are sent before other messages"""
-        created_participants = set()
-        first_messages = {}  # participant -> first message index
-
-        for idx, msg in enumerate(diagram.messages):
-            # Track first message to each participant
-            if msg.to_participant not in first_messages:
-                first_messages[msg.to_participant] = idx
-
-            # Track create messages
-            if msg.message_type == MessageType.CREATE:
-                created_participants.add(msg.to_participant)
-
-        # Check if participants receive messages before being created
-        for participant in created_participants:
-            if participant in first_messages:
-                first_msg_idx = first_messages[participant]
-                first_msg = diagram.messages[first_msg_idx]
-
-                if first_msg.message_type != MessageType.CREATE:
-                    self._add_violation(
-                        severity='high',
-                        category='lifecycle',
-                        element=participant,
-                        description=f'Participant "{participant}" receives messages before being created',
-                        suggestion='Ensure create message is sent before any other messages'
-                    )
-
-    def _check_destroy_message_placement(self, diagram: SequenceDiagram):
-        """Check that destroy messages are sent as last message"""
+    def _check_message_after_destroy(self, diagram: SequenceDiagram):
+        """Check for messages sent to destroyed participants"""
         destroyed_participants = set()
-
-        for idx, msg in enumerate(diagram.messages):
-            # Track destroy messages
+        
+        for msg in diagram.messages:
             if msg.message_type == MessageType.DESTROY:
                 destroyed_participants.add(msg.to_participant)
+            
+            if msg.to_participant in destroyed_participants and msg.message_type != MessageType.DESTROY:
+                self._add_violation(
+                    severity='high',
+                    category='lifecycle',
+                    element=msg.to_participant,
+                    description=f"Message sent to '{msg.to_participant}' after it was destroyed",
+                    suggestion="Remove messages sent after participant destruction"
+                )
 
-                # Check if there are more messages to this participant
-                for later_msg in diagram.messages[idx + 1:]:
-                    if later_msg.to_participant == msg.to_participant or later_msg.from_participant == msg.to_participant:
-                        self._add_violation(
-                            severity='high',
-                            category='lifecycle',
-                            element=msg.to_participant,
-                            description=f'Messages sent to/from "{msg.to_participant}" after destruction',
-                            suggestion='Destroy message should be the last message involving the participant'
-                        )
-                        break
-
-    def _check_message_sequence_numbers(self, diagram: SequenceDiagram):
-        """Check that sequence numbers are in order"""
-        prev_seq = 0
+    def _check_sequence_numbers(self, diagram: SequenceDiagram):
+        """Check for duplicate sequence numbers"""
+        seen_numbers = set()
+        
         for msg in diagram.messages:
-            if msg.sequence_number:
-                if msg.sequence_number <= prev_seq:
+            if msg.sequence_number is not None:
+                if msg.sequence_number in seen_numbers:
                     self._add_violation(
-                        severity='low',
+                        severity='medium',
                         category='numbering',
-                        element=f'Message {msg.sequence_number}',
-                        description=f'Message sequence number {msg.sequence_number} is not in ascending order',
-                        suggestion='Ensure sequence numbers are in ascending order'
+                        element=f"Message {msg.sequence_number}",
+                        description=f"Duplicate sequence number: {msg.sequence_number}",
+                        suggestion="Ensure each message has a unique sequence number"
                     )
-                prev_seq = msg.sequence_number
+                seen_numbers.add(msg.sequence_number)

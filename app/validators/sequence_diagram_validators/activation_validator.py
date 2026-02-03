@@ -18,36 +18,63 @@ class ActivationValidator(AbstractValidator):
     def _check_activation_consistency(self, diagram: SequenceDiagram):
         """Check activation box start/end consistency"""
         for activation in diagram.activations:
-            # Check for incomplete activations
-            if activation.end_line is None:
-                self._add_violation(
-                    severity='medium',
-                    category='activation',
-                    element=activation.participant,
-                    description=f"Activation on '{activation.participant}' has no end",
-                    suggestion="Add deactivation point or end the activation box"
-                )
-                continue
+            # Determine which mode: line-based or message-based
+            uses_lines = activation.start_line is not None
+            uses_messages = activation.start_message is not None
 
-            # Check for invalid ranges
-            if activation.end_line <= activation.start_line:
-                self._add_violation(
-                    severity='high',
-                    category='activation',
-                    element=activation.participant,
-                    description=f"Activation end ({activation.end_line}) before or same as start ({activation.start_line})",
-                    suggestion="Ensure activation ends after it starts"
-                )
+            if uses_lines:
+                # Line-based validation
+                if activation.end_line is None:
+                    self._add_violation(
+                        severity='medium',
+                        category='activation',
+                        element=activation.participant,
+                        description=f"Activation on '{activation.participant}' has no end line",
+                        suggestion="Add deactivation point or end the activation box"
+                    )
+                    continue
 
-            # Check for very short activations (might be errors)
-            if activation.end_line - activation.start_line == 1:
-                self._add_violation(
-                    severity='low',
-                    category='activation',
-                    element=activation.participant,
-                    description=f"Very short activation on '{activation.participant}'",
-                    suggestion="Verify if activation represents actual processing time"
-                )
+                # Check for invalid ranges
+                if activation.end_line <= activation.start_line:
+                    self._add_violation(
+                        severity='high',
+                        category='activation',
+                        element=activation.participant,
+                        description=f"Activation end ({activation.end_line}) before or same as start ({activation.start_line})",
+                        suggestion="Ensure activation ends after it starts"
+                    )
+
+                # Check for very short activations (might be errors)
+                if activation.end_line - activation.start_line == 1:
+                    self._add_violation(
+                        severity='low',
+                        category='activation',
+                        element=activation.participant,
+                        description=f"Very short activation on '{activation.participant}'",
+                        suggestion="Verify if activation represents actual processing time"
+                    )
+
+            elif uses_messages:
+                # Message-based validation
+                if activation.end_message is None:
+                    self._add_violation(
+                        severity='medium',
+                        category='activation',
+                        element=activation.participant,
+                        description=f"Activation on '{activation.participant}' has no end message",
+                        suggestion="Add deactivation message or end the activation box"
+                    )
+                    continue
+
+                # Check for invalid message ordering
+                if activation.end_message <= activation.start_message:
+                    self._add_violation(
+                        severity='high',
+                        category='activation',
+                        element=activation.participant,
+                        description=f"Activation end message ({activation.end_message}) before or same as start ({activation.start_message})",
+                        suggestion="Ensure activation ends after it starts"
+                    )
 
     def _check_activation_nesting(self, diagram: SequenceDiagram):
         """Check for overlapping or improperly nested activations"""
@@ -61,20 +88,28 @@ class ActivationValidator(AbstractValidator):
 
         # Check each participant's activations
         for participant, activations in participant_activations.items():
-            # Sort by start line
-            sorted_activations = sorted(activations, key=lambda a: a.start_line)
+            # Sort by start (use whichever is available)
+            sorted_activations = sorted(
+                activations,
+                key=lambda a: a.start_line if a.start_line is not None else a.start_message or 0
+            )
 
             for i in range(len(sorted_activations) - 1):
                 current = sorted_activations[i]
                 next_act = sorted_activations[i + 1]
 
-                if current.end_line is None or next_act.end_line is None:
+                # Get end values
+                current_end = current.end_line if current.end_line is not None else current.end_message
+                next_start = next_act.start_line if next_act.start_line is not None else next_act.start_message
+                next_end = next_act.end_line if next_act.end_line is not None else next_act.end_message
+
+                if current_end is None or next_end is None or next_start is None:
                     continue
 
                 # Check for overlap
-                if next_act.start_line < current.end_line:
+                if next_start < current_end:
                     # This could be nested (valid) or overlapping (invalid)
-                    if next_act.end_line <= current.end_line:
+                    if next_end <= current_end:
                         # Nested - this is valid
                         pass
                     else:

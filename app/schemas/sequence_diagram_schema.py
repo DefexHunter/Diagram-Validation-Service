@@ -48,8 +48,10 @@ class Message:
 @dataclass
 class ActivationBox:
     participant: str
-    start_line: int
+    start_line: Optional[int] = None
     end_line: Optional[int] = None
+    start_message: Optional[int] = None
+    end_message: Optional[int] = None
 
 
 @dataclass
