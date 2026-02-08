@@ -16,7 +16,7 @@ class LifelineValidator(AbstractValidator):
         return self.violations
 
     def _check_participant_naming(self, diagram: SequenceDiagram):
-        """Check participant naming conventions"""
+        """Check part   icipant naming conventions"""
         for participant in diagram.participants:
             # Check empty names
             if not participant.name or len(participant.name. strip()) == 0:

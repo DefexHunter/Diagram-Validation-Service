@@ -152,6 +152,7 @@ class CohesionCouplingValidator(AbstractValidator):
                     )
                 elif lcom > 0.8:
                     self._add_violation(
+
                         severity='medium',
                         category='cohesion',
                         element=cls.name,
