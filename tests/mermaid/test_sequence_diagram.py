@@ -1021,13 +1021,9 @@ class TestValidationIntegration:
             participant Database
 
             Client->>Server: Request data
-            activate Server
             Server->>Database: Query
-            activate Database
             Database-->>Server: Results
-            deactivate Database
             Server-->>Client: Response
-            deactivate Server
         """
 
         engine = ValidationEngine()

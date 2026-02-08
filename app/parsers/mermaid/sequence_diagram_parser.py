@@ -7,11 +7,11 @@ from app.schemas.sequence_diagram_schema import (
     ActivationBox, Note
 )
 
-
 MERMAID_SEQUENCE_GRAMMAR = r"""
     start: statement*
 
     statement: diagram_directive
+             | title_directive
              | participant_stmt
              | message_stmt
              | activation_stmt
@@ -21,11 +21,23 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
 
     diagram_directive: "sequenceDiagram"
 
+    title_directive: "title" title_text
+
     participant_stmt: PARTICIPANT_KW NAME (AS_KW quoted_text)?
+                    | PARTICIPANT_KW QUOTED_NAME (AS_KW quoted_text)?
                     | ACTOR_KW NAME (AS_KW quoted_text)?
+                    | ACTOR_KW QUOTED_NAME (AS_KW quoted_text)?
+                    | DATABASE_KW NAME (AS_KW quoted_text)?
+                    | DATABASE_KW QUOTED_NAME (AS_KW quoted_text)?
 
     message_stmt: NAME arrow NAME ":" message_text
+                | NAME arrow QUOTED_NAME ":" message_text
+                | QUOTED_NAME arrow NAME ":" message_text
+                | QUOTED_NAME arrow QUOTED_NAME ":" message_text
                 | NAME arrow NAME
+                | NAME arrow QUOTED_NAME
+                | QUOTED_NAME arrow NAME
+                | QUOTED_NAME arrow QUOTED_NAME
 
     arrow: ARROW_TOKEN
     ARROW_TOKEN: "-->>+" | "-->>-" | "-->>" | "->>+" | "->>-" | "->>" 
@@ -34,10 +46,17 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
 
     activation_stmt: ACTIVATE_KW NAME
                    | DEACTIVATE_KW NAME
+                   | ACTIVATE_KW QUOTED_NAME
+                   | DEACTIVATE_KW QUOTED_NAME
 
     note_stmt: NOTE_KW note_position NAME ":" message_text
+             | NOTE_KW note_position QUOTED_NAME ":" message_text
              | NOTE_KW OVER_KW NAME "," NAME ":" message_text
+             | NOTE_KW OVER_KW NAME "," QUOTED_NAME ":" message_text
+             | NOTE_KW OVER_KW QUOTED_NAME "," NAME ":" message_text
+             | NOTE_KW OVER_KW QUOTED_NAME "," QUOTED_NAME ":" message_text
              | NOTE_KW OVER_KW NAME ":" message_text
+             | NOTE_KW OVER_KW QUOTED_NAME ":" message_text
 
     note_position: "left" "of" -> left_of
                  | "right" "of" -> right_of
@@ -47,6 +66,7 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
     alt_stmt: ALT_KW alt_text statement* ELSE_KW statement* END_KW
             | ALT_KW alt_text statement* END_KW
 
+    title_text: /[^\n]+/
     message_text: /[^\n]+/
     quoted_text: /[^\n]+/
     loop_text: /[^\n]+/
@@ -54,6 +74,7 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
 
     PARTICIPANT_KW: "participant"
     ACTOR_KW: "actor"
+    DATABASE_KW: "database"
     AS_KW: "as"
     ACTIVATE_KW: "activate"
     DEACTIVATE_KW: "deactivate"
@@ -65,6 +86,7 @@ MERMAID_SEQUENCE_GRAMMAR = r"""
     END_KW: "end"
 
     NAME: /[A-Za-z_][A-Za-z0-9_]*/
+    QUOTED_NAME: /"[^"]+"/
 
     COMMENT: /%%[^\n]*/
 
@@ -84,6 +106,7 @@ class MermaidSequenceTransformer(Transformer):
         self.activations = []
         self.notes = []
         self.sequence_number = 0
+        self.title = None
 
     def reset(self):
         self.participants = []
@@ -91,10 +114,12 @@ class MermaidSequenceTransformer(Transformer):
         self.activations = []
         self.notes = []
         self.sequence_number = 0
+        self.title = None
 
     def start(self, items):
+        diagram_name = self.title if self.title else "mermaid_sequence_diagram"
         return SequenceDiagram(
-            name="mermaid_sequence_diagram",
+            name=diagram_name,
             participants=self.participants,
             messages=self.messages,
             activations=self.activations,
@@ -104,8 +129,26 @@ class MermaidSequenceTransformer(Transformer):
     def diagram_directive(self, items):
         return None
 
+    def title_directive(self, items):
+        """Parse: title Some Title"""
+        if items and isinstance(items[0], Token):
+            self.title = str(items[0]).strip()
+        return None
+
+    def title_text(self, items):
+        """Extract title text"""
+        if items and isinstance(items[0], Token):
+            return str(items[0]).strip()
+        return ""
+
+    def _unquote_name(self, name: str) -> str:
+        """Remove quotes from quoted names"""
+        if name.startswith('"') and name.endswith('"'):
+            return name[1:-1]
+        return name
+
     def participant_stmt(self, items):
-        """Parse: participant Alice or actor Bob as Alice Smith"""
+        """Parse: participant Alice, actor Bob, database DB, or with quotes"""
         name = None
         alias = None
         stereotype = "participant"
@@ -116,8 +159,12 @@ class MermaidSequenceTransformer(Transformer):
                     stereotype = "actor"
                 elif item.type == 'PARTICIPANT_KW':
                     stereotype = "participant"
+                elif item.type == 'DATABASE_KW':
+                    stereotype = "database"
                 elif item.type == 'NAME':
                     name = str(item)
+                elif item.type == 'QUOTED_NAME':
+                    name = self._unquote_name(str(item))
             elif isinstance(item, str):
                 # Quoted text from quoted_text rule
                 alias = item.strip()
@@ -134,7 +181,7 @@ class MermaidSequenceTransformer(Transformer):
         return None
 
     def message_stmt(self, items):
-        """Parse: Alice->>Bob: Hello or Alice->>Bob"""
+        """Parse: Alice->>Bob: Hello or Alice->>Bob (with quoted names supported)"""
         from_participant = None
         to_participant = None
         arrow_type = None
@@ -147,6 +194,12 @@ class MermaidSequenceTransformer(Transformer):
                         from_participant = str(item)
                     else:
                         to_participant = str(item)
+                elif item.type == 'QUOTED_NAME':
+                    name = self._unquote_name(str(item))
+                    if from_participant is None:
+                        from_participant = name
+                    else:
+                        to_participant = name
             elif isinstance(item, str):
                 # Arrow or message text
                 if arrow_type is None:
@@ -193,7 +246,7 @@ class MermaidSequenceTransformer(Transformer):
         return ""
 
     def activation_stmt(self, items):
-        """Parse: activate Alice or deactivate Alice"""
+        """Parse: activate Alice or deactivate Alice (with quoted names)"""
         participant = None
         is_activate = False
 
@@ -205,6 +258,8 @@ class MermaidSequenceTransformer(Transformer):
                     is_activate = False
                 elif item.type == 'NAME':
                     participant = str(item)
+                elif item.type == 'QUOTED_NAME':
+                    participant = self._unquote_name(str(item))
 
         if participant and is_activate:
             activation = ActivationBox(
@@ -217,7 +272,7 @@ class MermaidSequenceTransformer(Transformer):
         return None
 
     def note_stmt(self, items):
-        """Parse all note variations"""
+        """Parse all note variations (with quoted names)"""
         position = "right"
         participant = None
         content = ""
@@ -229,6 +284,9 @@ class MermaidSequenceTransformer(Transformer):
                 elif item.type == 'NAME':
                     if participant is None:
                         participant = str(item)
+                elif item.type == 'QUOTED_NAME':
+                    if participant is None:
+                        participant = self._unquote_name(str(item))
             elif isinstance(item, str):
                 # Could be position ("left" or "right") or content
                 if item in ["left", "right"]:

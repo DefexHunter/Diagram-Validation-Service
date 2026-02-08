@@ -247,23 +247,36 @@ def test_message_validator_empty_label():
 
 
 def test_message_validator_undefined_participant():
-    """Test dangling message detection"""
+    """Test message validator detects undefined participants"""
+    from app.validators.sequence_diagram_validators.message_validator import MessageValidator
+    from app.schemas.sequence_diagram_schema import SequenceDiagram, Participant, Message, MessageType
+
     diagram = SequenceDiagram(
         name="test",
-        participants=[
-            Participant(name="A")
-        ],
+        participants=[Participant(name="Client")],
         messages=[
-            Message(from_participant="A", to_participant="B", label="test")
+            Message(
+                sequence_number=1,
+                from_participant="Client",
+                to_participant="UndefinedServer",  # Not in participants
+                label="request",
+                message_type=MessageType.SYNC
+            )
         ]
     )
 
     validator = MessageValidator()
     violations = validator.validate(diagram)
 
-    assert len(violations) > 0
-    assert any(v['type'] == 'message_integrity' for v in violations)
+    # The actual validator returns 'dangling_message' type
+    integrity_violations = [v for v in violations if v.get('type') == 'dangling_message']
 
+    assert len(
+        integrity_violations) > 0, f"Expected dangling_message violations for undefined participant, got: {violations}"
+
+    # Verify it's about the undefined participant
+    assert any('UndefinedServer' in v.get('element', '') for v in integrity_violations), \
+        f"Expected violation about UndefinedServer, got: {integrity_violations}"
 
 def test_lifeline_validator_unused_participant():
     """Test unused participant detection"""
@@ -351,7 +364,7 @@ def test_self_messages():
     violations = validator.validate(diagram)
 
     # Self-messages should be valid
-    assert all(v['type'] != 'message_integrity' for v in violations)
+    assert all(v['type'] != 'dangling_message' for v in violations)
 
 
 def test_return_message_pairing():

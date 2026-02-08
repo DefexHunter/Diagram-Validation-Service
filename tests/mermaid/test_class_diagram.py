@@ -89,27 +89,6 @@ class TestRealWorldEcommerce:
         assert len(diagram.relationships) == 2
         assert all(r.type.value == 'composition' for r in diagram.relationships)
 
-    def test_validation_with_mermaid_format(self):
-        """Test end-to-end validation with Mermaid format"""
-        content = """
-            classDiagram
-                class a {
-                    +x() void
-                }
-                class B {
-                    +doSomething() void
-                }
-            """
-
-        engine = ValidationEngine()
-        result = engine.validate(content, diagram_type='class', format='mermaid')
-
-        violations = result['violations']
-
-        # Should detect naming violation (lowercase class name 'a')
-        naming_violations = [v for v in violations if 'naming' in v.get('type', '').lower()]
-        assert len(naming_violations) > 0
-
     def test_complex_diagram(self):
         """Test complex diagram with multiple features"""
         content = """

@@ -1,3 +1,4 @@
+import networkx as nx
 from app.schemas.activity_diagram_schema import ActivityDiagram, NodeType
 from app.validators.base_validator import AbstractValidator
 from typing import List, Dict
@@ -13,7 +14,9 @@ class CompletenessValidator(AbstractValidator):
         self._check_start_end_nodes(diagram)
         self._validate_partitions(diagram)
         self._check_complexity(diagram)
+        self._calculate_cyclomatic_complexity(diagram)
         self._validate_guard_coverage(diagram)
+        self._check_path_coverage(diagram)
 
         return self.violations
 
@@ -43,7 +46,6 @@ class CompletenessValidator(AbstractValidator):
     def _validate_partitions(self, diagram: ActivityDiagram):
         """Validate partition/swimlane usage"""
         if not diagram.partitions:
-            # No partitions is okay, just informational
             return
 
         # Check if all nodes are assigned to partitions
@@ -97,53 +99,123 @@ class CompletenessValidator(AbstractValidator):
                 category='complexity',
                 element='diagram',
                 description=f'Activity diagram has {decision_count} decision nodes',
-                suggestion='High number of decisions increases complexity.  Consider simplifying logic'
+                suggestion='High number of decisions increases complexity - consider simplifying logic'
             )
 
-        # Check for very simple diagrams (might be incomplete)
+        # Check for too simple diagram
         if node_count < 2 and decision_count == 0:
             self._add_violation(
                 severity='low',
                 category='completeness',
                 element='diagram',
-                description='Activity diagram appears very simple',
-                suggestion='Verify if all activities are captured'
+                description='Activity diagram is very simple (less than 2 actions, no decisions)',
+                suggestion='Consider if this diagram provides enough detail to be useful'
+            )
+
+    def _calculate_cyclomatic_complexity(self, diagram: ActivityDiagram):
+        """Calculate McCabe's Cyclomatic Complexity: M = E - N + 2P"""
+        if len(diagram.nodes) == 0:
+            return
+
+        # Build graph
+        graph = nx.DiGraph()
+
+        for node in diagram.nodes:
+            graph.add_node(node.id)
+
+        for flow in diagram.flows:
+            graph.add_edge(flow.from_node, flow.to_node)
+
+        # Calculate components
+        edges = graph.number_of_edges()
+        nodes = graph.number_of_nodes()
+
+        # For directed graphs, use weakly connected components
+        try:
+            components = nx.number_weakly_connected_components(graph)
+        except:
+            components = 1
+
+        # McCabe's formula: M = E - N + 2P
+        # For activity diagrams, we simplify to: M = decision_nodes + 1
+        # This is more intuitive and standard for control flow
+        decision_count = len([n for n in diagram.nodes if n.node_type == NodeType.DECISION])
+        fork_count = len([n for n in diagram.nodes if n.node_type == NodeType.FORK])
+
+        complexity = decision_count + fork_count + 1
+
+        # Report based on standard thresholds
+        if complexity > 20:
+            self._add_violation(
+                severity='high',
+                category='complexity',
+                element='diagram',
+                description=f'Very high cyclomatic complexity: {complexity} (>20 is very complex)',
+                suggestion='Strongly consider refactoring into smaller sub-processes'
+            )
+        elif complexity > 10:
+            self._add_violation(
+                severity='medium',
+                category='complexity',
+                element='diagram',
+                description=f'High cyclomatic complexity: {complexity} (>10 is complex)',
+                suggestion='Consider refactoring into smaller, more manageable sub-processes'
+            )
+        elif complexity > 5:
+            self._add_violation(
+                severity='low',
+                category='complexity',
+                element='diagram',
+                description=f'Moderate cyclomatic complexity: {complexity}',
+                suggestion='Complexity is acceptable but monitor if diagram grows'
             )
 
     def _validate_guard_coverage(self, diagram: ActivityDiagram):
-        """Check guard condition coverage on decision branches"""
+        """Validate that decision nodes have proper guard conditions"""
         for node in diagram.nodes:
             if node.node_type != NodeType.DECISION:
                 continue
 
             outgoing = diagram.get_outgoing_flows(node.id)
-            guards = [f.guard for f in outgoing if f.guard]
 
-            # Check for common patterns
-            has_true = any(g and 'true' in g.lower() for g in guards)
-            has_false = any(g and 'false' in g.lower() for g in guards)
-            has_else = any(g and 'else' in g.lower() for g in guards)
+            # Check if all outgoing flows have guards
+            unguarded = [f for f in outgoing if not f.guard or f.guard.strip() == '']
 
-            # For boolean decisions, should have true and false
-            if len(outgoing) == 2 and len(guards) == 2:
-                if not ((has_true and has_false) or has_else):
-                    self._add_violation(
-                        severity='low',
-                        category='completeness',
-                        element=node.label or node.id,
-                        description=f'Decision node "{node.label or node.id}" binary branches lack clear true/false guards',
-                        suggestion='Use [true]/[false] or [condition]/[else] for clarity'
-                    )
+            if unguarded:
+                self._add_violation(
+                    severity='medium',
+                    category='completeness',
+                    element=node.label or node.id,
+                    description=f'Decision node "{node.label or node.id}" has {len(unguarded)} outgoing flow(s) without guards',
+                    suggestion='Add guard conditions (e.g., [yes], [no], [valid]) to all decision branches'
+                )
 
-            # Check for overlapping or ambiguous guards
-            if len(guards) > 1:
-                # Simple heuristic: check for exact duplicates
-                unique_guards = set(g.lower() for g in guards if g)
-                if len(unique_guards) < len(guards):
-                    self._add_violation(
-                        severity='medium',
-                        category='completeness',
-                        element=node.label or node.id,
-                        description=f'Decision node "{node.label or node.id}" has duplicate guard conditions',
-                        suggestion='Ensure guard conditions are mutually exclusive and complete'
-                    )
+    def _check_path_coverage(self, diagram: ActivityDiagram):
+        """Check if all paths from start to end are valid"""
+        initial_nodes = [n for n in diagram.nodes if n.node_type == NodeType.INITIAL]
+        final_nodes = [n for n in diagram.nodes if n.node_type in [NodeType.FINAL, NodeType.ACTIVITY_FINAL]]
+
+        if not initial_nodes or not final_nodes:
+            return
+
+        # Build graph
+        graph = nx.DiGraph()
+        for node in diagram.nodes:
+            graph.add_node(node.id)
+        for flow in diagram.flows:
+            graph.add_edge(flow.from_node, flow.to_node)
+
+        # Check reachability
+        for initial in initial_nodes:
+            for final in final_nodes:
+                try:
+                    if not nx.has_path(graph, initial.id, final.id):
+                        self._add_violation(
+                            severity='medium',
+                            category='flow',
+                            element=f"{initial.label or initial.id} → {final.label or final.id}",
+                            description=f"No path exists from start to end node",
+                            suggestion="Ensure there is at least one complete path through the diagram"
+                        )
+                except:
+                    pass
