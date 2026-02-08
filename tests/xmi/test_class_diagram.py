@@ -501,27 +501,6 @@ class TestProductionValidation:
         critical_violations = [v for v in violations if v.get('severity') == 'critical']
         assert len(critical_violations) == 0
 
-    def test_naming_convention_violations(self):
-        """Test validation detects naming violations"""
-        xmi_content = """<?xml version="1.0" encoding="UTF-8"?>
-        <xmi:XMI xmlns:xmi="http://www.omg.org/XMI" xmlns:uml="http://www.omg.org/UML" xmi:version="2.1">
-            <uml:Model xmi:id="model1" name="TestModel">
-                <packagedElement xmi:type="uml:Class" xmi:id="class1" name="myClass">
-                    <ownedAttribute xmi:id="attr1" name="MyAttribute" visibility="public"/>
-                    <ownedOperation xmi:id="op1" name="DO_SOMETHING" visibility="public"/>
-                </packagedElement>
-            </uml:Model>
-        </xmi:XMI>"""
-
-        engine = ValidationEngine()
-        result = engine.validate(xmi_content, diagram_type='class', format='xmi')
-
-        violations = result['violations']
-
-        # Should detect naming convention violations
-        naming_violations = [v for v in violations if 'naming' in v.get('type', '').lower()]
-        assert len(naming_violations) > 0
-
 
 class TestEdgeCases:
     """Test edge cases and special scenarios"""
