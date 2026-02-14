@@ -1,11 +1,100 @@
-# Test your FastAPI endpoints
+### ========================================
+### SCENARIO 1: Full Auto-Detection (Easiest)
+### User just pastes diagram, no dropdowns
+### ========================================
 
-GET http://127.0.0.1:8000/
-Accept: application/json
+POST http://localhost:8000/api/diagram/validate-auto
+Content-Type: application/json
+
+{
+  "diagram_content": "@startuml\nclass User {\n  +name: String\n  +email: String\n}\nclass Order {\n  +id: int\n}\nUser --> Order\n@enduml"
+}
 
 ###
 
-GET http://127.0.0.1:8000/hello/User
-Accept: application/json
+### ========================================
+### SCENARIO 2: Manual Format Only
+### User selects format from dropdown, type auto-detected
+### ========================================
+
+POST http://localhost:8000/api/diagram/validate-auto
+Content-Type: application/json
+
+{
+  "diagram_content": "classDiagram\n  class User {\n    +String name\n  }\n  class Order {\n    +int id\n  }\n  User --> Order",
+  "format": "mermaid"
+}
+
+###
+
+### ========================================
+### SCENARIO 3: Manual Format AND Type (Most Accurate)
+### User selects both from dropdowns
+### ========================================
+
+POST http://localhost:8000/api/diagram/validate-auto
+Content-Type: application/json
+
+{
+  "diagram_content": "@startuml\nAlice -> Bob: Hello\nBob -> Alice: Hi\n@enduml",
+  "format": "plantuml",
+  "diagram_type": "sequence"
+}
+
+###
+
+### ========================================
+### SCENARIO 4: Manual Type Only (Auto-detect format)
+### User knows the type but not the format
+### ========================================
+
+POST http://localhost:8000/api/diagram/validate-auto
+Content-Type: application/json
+
+{
+  "diagram_content": "@startuml\nstart\n:Process Data;\nstop\n@enduml",
+  "diagram_type": "activity"
+}
+
+###
+
+### ========================================
+### ERROR SCENARIOS
+### ========================================
+
+### Invalid Format
+POST http://localhost:8000/api/diagram/validate-auto
+Content-Type: application/json
+
+{
+  "diagram_content": "@startuml\nclass User\n@enduml",
+  "format": "invalid_format"
+}
+
+###
+
+### Invalid Diagram Type
+POST http://localhost:8000/api/diagram/validate-auto
+Content-Type: application/json
+
+{
+  "diagram_content": "@startuml\nclass User\n@enduml",
+  "diagram_type": "invalid_type"
+}
+
+###
+
+### Can't Auto-Detect (ambiguous content)
+POST http://localhost:8000/api/diagram/validate-auto
+Content-Type: application/json
+
+{
+  "diagram_content": "This is not a valid diagram"
+}
+
+###
+
+### Get Supported Options (for dropdowns)
+GET http://localhost:8000/api/diagram/supported
 
 ###

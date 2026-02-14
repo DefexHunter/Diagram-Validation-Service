@@ -32,7 +32,8 @@ class DefectScorer:
 
         for violation in violations:
             severity = violation.get('severity', 'low')
-            v_type = violation.get('type', 'unknown')
+            # ✅ FIXED: Handle both 'type' (old format) and 'category' (new format)
+            v_type = violation.get('category') or violation.get('type', 'unknown')
 
             # Add to score
             total_score += self.SEVERITY_WEIGHTS.get(severity, 1)
@@ -106,10 +107,15 @@ class DefectScorer:
                 'circular_dependencies': int
             }
         """
-        # Extract specific violation counts
-        orphaned = len([v for v in violations if v.get('type') == 'orphaned_element'])
-        god_classes = len([v for v in violations if v.get('type') == 'god_class'])
-        circular_deps = len([v for v in violations if v.get('type') == 'circular_dependency'])
+        # ✅ FIXED: Handle both 'type' and 'category' fields
+        orphaned = len([v for v in violations
+                        if v.get('category') == 'completeness' and 'no relationships' in v.get('description', '')])
+
+        god_classes = len([v for v in violations
+                           if 'god class' in v.get('description', '').lower()])
+
+        circular_deps = len([v for v in violations
+                             if v.get('category') == 'structure' and 'circular' in v.get('description', '').lower()])
 
         # Calculate max inheritance depth
         from app.schemas.class_diagram_schema import RelationshipType

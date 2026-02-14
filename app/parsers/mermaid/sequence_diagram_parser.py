@@ -107,6 +107,8 @@ class MermaidSequenceTransformer(Transformer):
         self.notes = []
         self.sequence_number = 0
         self.title = None
+        # ✅ NEW: Map aliases to full names for lookups
+        self.alias_map = {}  # alias -> full_name
 
     def reset(self):
         self.participants = []
@@ -115,6 +117,7 @@ class MermaidSequenceTransformer(Transformer):
         self.notes = []
         self.sequence_number = 0
         self.title = None
+        self.alias_map = {}
 
     def start(self, items):
         diagram_name = self.title if self.title else "mermaid_sequence_diagram"
@@ -149,7 +152,7 @@ class MermaidSequenceTransformer(Transformer):
 
     def participant_stmt(self, items):
         """Parse: participant Alice, actor Bob, database DB, or with quotes"""
-        name = None
+        full_name = None
         alias = None
         stereotype = "participant"
 
@@ -162,18 +165,30 @@ class MermaidSequenceTransformer(Transformer):
                 elif item.type == 'DATABASE_KW':
                     stereotype = "database"
                 elif item.type == 'NAME':
-                    name = str(item)
+                    if alias is None:  # First NAME is either full name or will be aliased
+                        full_name = str(item)
                 elif item.type == 'QUOTED_NAME':
-                    name = self._unquote_name(str(item))
+                    if full_name is None:  # First QUOTED_NAME
+                        full_name = self._unquote_name(str(item))
             elif isinstance(item, str):
-                # Quoted text from quoted_text rule
+                # Quoted text from quoted_text rule - this is the alias
                 alias = item.strip()
 
-        # Create participant if doesn't exist
-        if name and not any(p.name == name for p in self.participants):
+        # ✅ FIX: If alias is provided, use alias as the primary name
+        # and store the mapping
+        if alias:
+            primary_name = alias
+            # Store both the full name and alias in the map for reverse lookups
+            self.alias_map[alias] = full_name
+            self.alias_map[full_name] = alias
+        else:
+            primary_name = full_name
+
+        # Create participant if doesn't exist (using primary_name)
+        if primary_name and not any(p.name == primary_name for p in self.participants):
             participant = Participant(
-                name=name,
-                alias=alias,
+                name=primary_name,
+                alias=full_name if alias else None,  # Store full name as alias if we have one
                 stereotype=stereotype
             )
             self.participants.append(participant)
@@ -206,6 +221,10 @@ class MermaidSequenceTransformer(Transformer):
                     arrow_type = item
                 else:
                     label = item.strip()
+
+        # ✅ FIX: Resolve aliases before creating message
+        from_participant = self._resolve_participant_name(from_participant)
+        to_participant = self._resolve_participant_name(to_participant)
 
         # Auto-create participants
         if from_participant:
@@ -261,6 +280,9 @@ class MermaidSequenceTransformer(Transformer):
                 elif item.type == 'QUOTED_NAME':
                     participant = self._unquote_name(str(item))
 
+        # ✅ FIX: Resolve alias
+        participant = self._resolve_participant_name(participant)
+
         if participant and is_activate:
             activation = ActivationBox(
                 participant=participant,
@@ -294,6 +316,9 @@ class MermaidSequenceTransformer(Transformer):
                 else:
                     content = item.strip()
 
+        # ✅ FIX: Resolve alias
+        participant = self._resolve_participant_name(participant)
+
         note = Note(
             content=content,
             position=position,
@@ -315,11 +340,36 @@ class MermaidSequenceTransformer(Transformer):
         """Handle right of position"""
         return "right"
 
+    def _resolve_participant_name(self, name: str) -> str:
+        """
+        Resolve a participant name to its canonical form.
+        If the name is an alias, return the alias (which is the primary name).
+        If the name is a full name that has an alias, return the alias.
+        Otherwise, return the name as-is.
+        """
+        if not name:
+            return name
+
+        # Check if this name has a mapping (either it's an alias or has an alias)
+        if name in self.alias_map:
+            # Find which is the alias (the shorter one, or the one that exists in participants)
+            mapped_name = self.alias_map[name]
+            # Return whichever one is actually used as a participant name
+            if any(p.name == name for p in self.participants):
+                return name
+            elif any(p.name == mapped_name for p in self.participants):
+                return mapped_name
+
+        return name
+
     def _ensure_participant(self, name: str):
         """Create participant if doesn't exist"""
-        if not any(p.name == name for p in self.participants):
+        # ✅ FIX: Resolve the name first
+        resolved_name = self._resolve_participant_name(name)
+
+        if not any(p.name == resolved_name for p in self.participants):
             participant = Participant(
-                name=name,
+                name=resolved_name,
                 alias=None,
                 stereotype="participant"
             )
@@ -333,19 +383,19 @@ class MermaidSequenceTransformer(Transformer):
         mapping = {
             # Synchronous arrows (solid lines)
             '->': MessageType.SYNC,
-            '->>': MessageType.SYNC,  # FIX: Changed from ASYNC to SYNC
+            '->>': MessageType.SYNC,
             '->+': MessageType.SYNC,
-            '->>+': MessageType.SYNC,  # FIX: Changed from ASYNC to SYNC
+            '->>+': MessageType.SYNC,
             '->-': MessageType.SYNC,
-            '->>-': MessageType.SYNC,  # FIX: Changed from ASYNC to SYNC
+            '->>-': MessageType.SYNC,
 
             # Return arrows (dashed lines)
             '-->': MessageType.RETURN,
-            '-->>': MessageType.RETURN,  # FIX: Changed from ASYNC to RETURN
+            '-->>': MessageType.RETURN,
             '-->+': MessageType.RETURN,
-            '-->>+': MessageType.RETURN,  # FIX: Changed from ASYNC to RETURN
+            '-->>+': MessageType.RETURN,
             '-->-': MessageType.RETURN,
-            '-->>-': MessageType.RETURN,  # FIX: Changed from ASYNC to RETURN
+            '-->>-': MessageType.RETURN,
 
             # Async arrows (open arrowheads)
             '-)': MessageType.ASYNC,

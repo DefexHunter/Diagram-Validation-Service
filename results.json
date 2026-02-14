@@ -1,0 +1,150 @@
+{
+  "violations": [
+    {
+      "id": 1,
+      "type": "empty_class",
+      "severity": "medium",
+      "element": "ProductService",
+      "message": "Class \"ProductService\" has no attributes or methods",
+      "recommendation": "Add attributes or methods to define the class behavior and state",
+      "line_number": null
+    },
+    {
+      "id": 2,
+      "type": "empty_class",
+      "severity": "medium",
+      "element": "TransactionRepository",
+      "message": "Class \"TransactionRepository\" has no attributes or methods",
+      "recommendation": "Add attributes or methods to define the class behavior and state",
+      "line_number": null
+    },
+    {
+      "id": 3,
+      "type": "empty_class",
+      "severity": "medium",
+      "element": "InventoryRepository",
+      "message": "Class \"InventoryRepository\" has no attributes or methods",
+      "recommendation": "Add attributes or methods to define the class behavior and state",
+      "line_number": null
+    },
+    {
+      "id": 4,
+      "type": "empty_class",
+      "severity": "medium",
+      "element": "Address",
+      "message": "Class \"Address\" has no attributes or methods",
+      "recommendation": "Add attributes or methods to define the class behavior and state",
+      "line_number": null
+    },
+    {
+      "id": 5,
+      "type": "empty_class",
+      "severity": "medium",
+      "element": "PaymentMethod",
+      "message": "Class \"PaymentMethod\" has no attributes or methods",
+      "recommendation": "Add attributes or methods to define the class behavior and state",
+      "line_number": null
+    },
+    {
+      "id": 6,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "OrderController",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 7,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "ProductController",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 8,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "OrderService",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 9,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "PaymentService",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 10,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "InventoryService",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 11,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "Order",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 12,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "Product",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 13,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "Customer",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 14,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "OrderRepository",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    },
+    {
+      "id": 15,
+      "severity": "high",
+      "category": "cohesion",
+      "element": "ProductRepository",
+      "description": "Very low cohesion detected (LCOM=1.00)",
+      "suggestion": "Methods share almost no attributes. Strong candidate for splitting into multiple classes."
+    }
+  ],
+  "summary": {
+    "total_violations": 15,
+    "severity_counts": {
+      "high": 10,
+      "medium": 5,
+      "low": 0
+    },
+    "defect_score": 40,
+    "complexity_score": 28.9,
+    "risk_level": "HIGH",
+    "risk_score": 83.16,
+    "confidence": 0.9
+  },
+  "metrics": {
+    "total_classes": 16,
+    "total_relationships": 16,
+    "total_attributes": 34,
+    "total_methods": 32,
+    "avg_methods_per_class": 2.0,
+    "complexity_score": 28.9
+  }
+}

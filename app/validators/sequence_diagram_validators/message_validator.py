@@ -18,15 +18,13 @@ class MessageValidator(AbstractValidator):
         """Ensure messages have meaningful names"""
         for msg in diagram.messages:
             if not msg.label or len(msg.label.strip()) == 0:
-                self.violations.append({
-                    'id': self._next_id(),
-                    'type': 'message_naming',
-                    'severity': 'high',
-                    'element': f"{msg.from_participant} -> {msg.to_participant}",
-                    'message': "Message has no label",
-                    'recommendation': "Add a descriptive label to the message",
-                    'line_number': None
-                })
+                self._add_violation(
+                    severity='high',
+                    category='naming',
+                    element=f"{msg.from_participant} -> {msg.to_participant}",
+                    description="Message has no label",
+                    suggestion="Add a descriptive label to the message"
+                )
 
     def _check_dangling_messages(self, diagram: SequenceDiagram):
         """Check for messages to/from non-existent participants"""
@@ -34,23 +32,19 @@ class MessageValidator(AbstractValidator):
 
         for msg in diagram.messages:
             if msg.from_participant not in participant_names:
-                self.violations.append({
-                    'id': self._next_id(),
-                    'type': 'dangling_message',
-                    'severity': 'high',
-                    'element': msg.from_participant,
-                    'message': f"Message from undefined participant:  {msg.from_participant}",
-                    'recommendation': f"Define participant '{msg.from_participant}' before using it",
-                    'line_number': None
-                })
+                self._add_violation(
+                    severity='high',
+                    category='integrity',
+                    element=msg.from_participant,
+                    description=f"Message from undefined participant: {msg.from_participant}",
+                    suggestion=f"Define participant '{msg.from_participant}' before using it"
+                )
 
             if msg.to_participant not in participant_names:
-                self.violations.append({
-                    'id': self._next_id(),
-                    'type': 'dangling_message',
-                    'severity': 'high',
-                    'element': msg.to_participant,
-                    'message': f"Message to undefined participant: {msg.to_participant}",
-                    'recommendation': f"Define participant '{msg.to_participant}' before using it",
-                    'line_number': None
-                })
+                self._add_violation(
+                    severity='high',
+                    category='integrity',
+                    element=msg.to_participant,
+                    description=f"Message to undefined participant: {msg.to_participant}",
+                    suggestion=f"Define participant '{msg.to_participant}' before using it"
+                )

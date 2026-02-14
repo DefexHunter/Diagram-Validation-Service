@@ -20,53 +20,102 @@ class SequenceFlowValidator(AbstractValidator):
 
     def _check_call_return_balance(self, diagram: SequenceDiagram):
         """Check that synchronous calls have matching returns"""
-        # Track call stack per participant pair
+        # Track call stack per participant pair with message indices
         call_stacks = {}
+        matched_calls = set()  # Track which call indices have been matched
 
-        for msg in diagram.messages:
+        for i, msg in enumerate(diagram.messages):
             pair = (msg.from_participant, msg.to_participant)
             reverse_pair = (msg.to_participant, msg.from_participant)
 
             if msg.message_type == MessageType.SYNC:
-                # Push call onto stack
+                # Push call onto stack with index
                 if pair not in call_stacks:
                     call_stacks[pair] = []
-                call_stacks[pair].append(msg)
+                call_stacks[pair].append((i, msg))
 
             elif msg.message_type == MessageType.RETURN:
-                # Pop matching call
+                # Try to pop matching call from reverse direction
                 if reverse_pair in call_stacks and call_stacks[reverse_pair]:
-                    call_stacks[reverse_pair].pop()
+                    # Pop the most recent unmatched call
+                    call_idx, call_msg = call_stacks[reverse_pair].pop()
+                    matched_calls.add(call_idx)
                 else:
-                    self._add_violation(
-                        severity='medium',
-                        category='flow',
-                        element=f"{msg.from_participant} → {msg.to_participant}",
-                        description=f"Return message '{msg.label}' without matching synchronous call",
-                        suggestion="Ensure each return message corresponds to a preceding synchronous call"
+                    # Return without matching call - might be valid if it's a response
+                    # to a call from earlier in the sequence
+                    # Check if there was ANY call from the reverse direction
+                    has_any_call = any(
+                        m.message_type == MessageType.SYNC and
+                        m.from_participant == msg.to_participant and
+                        m.to_participant == msg.from_participant
+                        for m in diagram.messages[:i]
                     )
+
+                    if not has_any_call:
+                        self._add_violation(
+                            severity='medium',
+                            category='flow',
+                            element=f"{msg.from_participant} → {msg.to_participant}",
+                            description=f"Return message '{msg.label}' without matching synchronous call",
+                            suggestion="Ensure each return message corresponds to a preceding synchronous call"
+                        )
 
         # Check for unmatched calls
         for pair, stack in call_stacks.items():
-            for unmatched_call in stack:
-                self._add_violation(
-                    severity='medium',
-                    category='flow',
-                    element=f"{pair[0]} → {pair[1]}",
-                    description=f"Synchronous call '{unmatched_call.label}' without return message",
-                    suggestion="Add a return message or use asynchronous message if no response is expected"
-                )
+            for call_idx, unmatched_call in stack:
+                if call_idx not in matched_calls:
+                    # Check if this is a one-way message (notification pattern)
+                    # Look for common notification/display/update patterns
+                    is_notification = any(keyword in unmatched_call.label.lower()
+                                          for keyword in ['display', 'show', 'notify', 'update', 'send', 'publish'])
+
+                    if not is_notification:
+                        self._add_violation(
+                            severity='medium',
+                            category='flow',
+                            element=f"{pair[0]} → {pair[1]}",
+                            description=f"Synchronous call '{unmatched_call.label}' without return message",
+                            suggestion="Add a return message or use asynchronous message if no response is expected"
+                        )
 
     def _check_message_cycles(self, diagram: SequenceDiagram):
         """Detect circular message flows (potential callback cycles)"""
         # Build directed graph of synchronous message flows
+        # Exclude simple request-response pairs
         graph = nx.DiGraph()
 
+        # Track call-return pairs to exclude from cycle detection
+        call_return_pairs = set()
+
+        # First pass: identify which message pairs are call-return
+        for i, msg in enumerate(diagram.messages):
+            if msg.message_type == MessageType.SYNC:
+                # Look ahead for matching return
+                for j in range(i + 1, len(diagram.messages)):
+                    ret_msg = diagram.messages[j]
+                    if (ret_msg.message_type == MessageType.RETURN and
+                            ret_msg.from_participant == msg.to_participant and
+                            ret_msg.to_participant == msg.from_participant):
+                        # Mark this as a call-return pair
+                        call_return_pairs.add((msg.from_participant, msg.to_participant))
+                        break
+
+        # Second pass: build graph excluding edges that are part of simple call-return pairs
         for msg in diagram.messages:
             if msg.message_type == MessageType.SYNC:
+                pair = (msg.from_participant, msg.to_participant)
+                reverse_pair = (msg.to_participant, msg.from_participant)
+
+                # Only add edge if this doesn't form a simple bidirectional call-return pattern
+                # A cycle is problematic if it involves multiple participants OR
+                # if there are multiple calls in the same direction
+                if reverse_pair in call_return_pairs:
+                    # This is part of a request-response pair, skip it for cycle detection
+                    continue
+
                 graph.add_edge(msg.from_participant, msg.to_participant, label=msg.label)
 
-        # Find cycles
+        # Find cycles in the filtered graph
         try:
             cycles = list(nx.simple_cycles(graph))
 
@@ -78,16 +127,35 @@ class SequenceFlowValidator(AbstractValidator):
                     if len(cycle) > 3:
                         severity = 'high'
                         description = f"Complex circular message flow detected: {cycle_path}"
-                    else:
+                        suggestion = "Consider using asynchronous messages or event-driven architecture to break the cycle"
+                    elif len(cycle) == 3:
                         severity = 'medium'
                         description = f"Circular message flow detected: {cycle_path}"
+                        suggestion = "Consider if this circular dependency is necessary for your design"
+                    else:
+                        # Length 2 - only report if it's truly bidirectional (multiple calls each way)
+                        forward_count = sum(1 for msg in diagram.messages
+                                            if msg.message_type == MessageType.SYNC
+                                            and msg.from_participant == cycle[0]
+                                            and msg.to_participant == cycle[1])
+                        backward_count = sum(1 for msg in diagram.messages
+                                             if msg.message_type == MessageType.SYNC
+                                             and msg.from_participant == cycle[1]
+                                             and msg.to_participant == cycle[0])
+
+                        if forward_count > 1 or backward_count > 1:
+                            severity = 'low'
+                            description = f"Bidirectional message flow detected: {cycle_path}"
+                            suggestion = "Consider if this bidirectional dependency can be simplified"
+                        else:
+                            continue  # Skip single call-return pairs
 
                     self._add_violation(
                         severity=severity,
                         category='flow',
                         element=cycle_path,
                         description=description,
-                        suggestion="Consider using asynchronous messages or callbacks to break the cycle"
+                        suggestion=suggestion
                     )
         except:
             pass
@@ -130,13 +198,12 @@ class SequenceFlowValidator(AbstractValidator):
     def _check_lifecycle_violations(self, diagram: SequenceDiagram):
         """Check for lifecycle violations (create/destroy ordering)"""
         # Track lifecycle state of each participant
-        explicitly_created = set()  # ✅ Changed: Only track explicit CREATE messages
+        explicitly_created = set()
         destroyed = set()
 
         for msg in diagram.messages:
-            # ✅ Check if participant is destroyed before being explicitly created
+            # Check if participant is destroyed before being explicitly created
             if msg.message_type == MessageType.DESTROY:
-                # If there was no CREATE message for this participant, it's an error
                 if msg.to_participant not in explicitly_created:
                     self._add_violation(
                         severity='high',
