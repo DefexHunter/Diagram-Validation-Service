@@ -1,0 +1,40 @@
+title Add Project (With Branch Selection)
+
+actor User
+participant Project
+participant GithubRepo
+participant Branch
+participant Metrics
+participant AnalysisRun
+participant CodeAnalysis
+database Database
+
+User -> Project: createProject(repoUrl)
+
+Project -> GithubRepo: fetchBranches(repoUrl)
+GithubRepo --> Project: branchList
+
+Project --> User: displayBranches(branchList)
+
+User -> Project: selectBranch(branchName)
+
+Project -> Branch: create(branchName, repoId)
+Branch -> Database: insertBranch()
+Database --> Branch: branchId
+
+Project -> GithubRepo: fetchLastCommit(branchName)
+GithubRepo --> Project: lastCommitSHA
+
+Project -> Metrics: calculateMetrics(repoUrl, branchName, lastCommitSHA)
+Metrics -> Database: insertMetrics()
+Database --> Metrics: metricsId
+
+Project -> AnalysisRun: startAnalysis()
+AnalysisRun -> Database: insertAnalysisRun()
+Database --> AnalysisRun: analysisId
+
+Project -> CodeAnalysis: createAnalysis(analysisId, branchId, metricsId)
+CodeAnalysis -> Database: insertCodeAnalysis()
+Database --> CodeAnalysis: saved
+
+Project --> User: projectCreatedSuccessfully()

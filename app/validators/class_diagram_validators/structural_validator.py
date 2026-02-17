@@ -1,23 +1,15 @@
+"""Validator for structural issues in class diagrams - FIXED to use consistent violation format"""
+from app.validators.base_validator import AbstractValidator
 from app.schemas.class_diagram_schema import Diagram, RelationshipType
-from typing import List, Dict
 import networkx as nx
 
 
-class StructuralValidator:
-    """Validates structural integrity and design patterns"""
+class StructuralValidator(AbstractValidator):
+    """Validates structural properties of class diagrams"""
 
-    def __init__(self):
-        self.violations = []
-        self.violation_id = 0
-
-    def reset(self):
-        """Clear accumulated violations"""
-        self.violations = []
-        self.violation_id = 0
-
-    def validate(self, diagram: Diagram) -> List[Dict]:
+    def validate(self, diagram: Diagram):
         """Run all structural validations"""
-        self.reset()  # Clear state at start of validation
+        self.reset()
 
         self._detect_circular_dependencies(diagram)
         self._check_inheritance_depth(diagram)
@@ -26,43 +18,28 @@ class StructuralValidator:
 
         return self.violations
 
-    def _next_id(self):
-        self.violation_id += 1
-        return self.violation_id
-
     def _detect_circular_dependencies(self, diagram: Diagram):
-        """Detect circular dependencies using graph analysis"""
-        # Build directed graph
-        dep_graph = nx.DiGraph()
+        """Detect circular dependencies in relationships"""
+        graph = nx.DiGraph()
 
+        # Build dependency graph (all relationship types can cause circular deps)
         for rel in diagram.relationships:
-            # Check all directed relationships for cycles
-            if rel.type in [RelationshipType.INHERITANCE, RelationshipType.DEPENDENCY,
-                            RelationshipType.ASSOCIATION]:
-                dep_graph.add_edge(rel.source, rel.target)
+            graph.add_edge(rel.source, rel.target)
 
-        # Find all cycles
+        # Find cycles
         try:
-            cycles = list(nx.simple_cycles(dep_graph))
+            cycles = list(nx.simple_cycles(graph))
 
             for cycle in cycles:
-                # Sort cycle to start from alphabetically first node for consistency
-                if cycle:
-                    min_idx = cycle.index(min(cycle))
-                    sorted_cycle = cycle[min_idx:] + cycle[:min_idx]
-                    cycle_path = ' → '.join(sorted_cycle) + ' → ' + sorted_cycle[0]
-                else:
-                    cycle_path = ' → '.join(cycle) + ' → ' + cycle[0]
-
-                self.violations.append({
-                    'id': self._next_id(),
-                    'type': 'circular_dependency',
-                    'severity': 'high',
-                    'element': cycle_path,
-                    'message': f'Circular dependency detected:  {cycle_path}',
-                    'recommendation': 'Break the cycle by introducing an interface or removing bidirectional dependency',
-                    'line_number': None
-                })
+                cycle_path = ' → '.join(cycle + [cycle[0]])
+                # ✅ FIXED: Use _add_violation for consistency
+                self._add_violation(
+                    severity='high',
+                    category='structure',
+                    element=cycle_path,
+                    description=f'Circular dependency detected: {cycle_path}',
+                    suggestion='Break the cycle using dependency inversion or remove unnecessary relationships'
+                )
         except:
             pass
 
@@ -79,7 +56,6 @@ class StructuralValidator:
         max_depth = 0
 
         for node in inh_graph.nodes():
-            # Find all paths from this node
             try:
                 descendants = nx.descendants(inh_graph, node)
                 for desc in descendants:
@@ -89,15 +65,14 @@ class StructuralValidator:
                         max_depth = max(max_depth, depth)
 
                         if depth > 5:
-                            self.violations.append({
-                                'id': self._next_id(),
-                                'type': 'deep_inheritance',
-                                'severity': 'medium',
-                                'element': ' → '.join(path),
-                                'message': f'Inheritance depth of {depth} exceeds recommended maximum of 5',
-                                'recommendation': 'Consider flattening hierarchy or using composition over inheritance',
-                                'line_number': None
-                            })
+                            # ✅ FIXED: Use _add_violation for consistency
+                            self._add_violation(
+                                severity='medium',
+                                category='structure',
+                                element=' → '.join(path),
+                                description=f'Inheritance depth of {depth} exceeds recommended maximum of 5',
+                                suggestion='Consider flattening hierarchy or using composition over inheritance'
+                            )
             except:
                 pass
 
@@ -118,16 +93,14 @@ class StructuralValidator:
                     if static_method_count >= len(cls.methods) * 0.5:
                         continue
 
-                # Flag as orphaned
-                self.violations.append({
-                    'id': self._next_id(),
-                    'type': 'orphaned_element',
-                    'severity': 'medium',
-                    'element': cls.name,
-                    'message': f'Class "{cls.name}" has no relationships with other classes',
-                    'recommendation': 'Consider if this class should be connected or if it belongs in this diagram',
-                    'line_number': None
-                })
+                # ✅ FIXED: Use _add_violation for consistency
+                self._add_violation(
+                    severity='medium',
+                    category='completeness',
+                    element=cls.name,
+                    description=f'Class "{cls.name}" has no relationships with other classes',
+                    suggestion='Consider if this class should be connected or if it belongs in this diagram'
+                )
 
     def _check_duplicate_members(self, diagram: Diagram):
         """Check for duplicate attributes or methods within the same class"""
@@ -140,15 +113,14 @@ class StructuralValidator:
 
             for attr_name, count in attr_counts.items():
                 if count > 1:
-                    self.violations.append({
-                        'id': self._next_id(),
-                        'type': 'duplicate_attribute',
-                        'severity': 'high',
-                        'element': f'{cls.name}.{attr_name}',
-                        'message': f'Attribute "{attr_name}" is defined {count} times in class "{cls.name}"',
-                        'recommendation': 'Remove duplicate attribute definitions',
-                        'line_number': None
-                    })
+                    # ✅ FIXED: Use _add_violation for consistency
+                    self._add_violation(
+                        severity='high',
+                        category='integrity',
+                        element=f'{cls.name}.{attr_name}',
+                        description=f'Attribute "{attr_name}" is defined {count} times in class "{cls.name}"',
+                        suggestion='Remove duplicate attribute definitions'
+                    )
 
             # Check duplicate methods
             method_names = [method.name for method in cls.methods]
@@ -158,12 +130,11 @@ class StructuralValidator:
 
             for method_name, count in method_counts.items():
                 if count > 1:
-                    self.violations.append({
-                        'id': self._next_id(),
-                        'type': 'duplicate_method',
-                        'severity': 'high',
-                        'element': f'{cls.name}.{method_name}',
-                        'message': f'Method "{method_name}" is defined {count} times in class "{cls.name}"',
-                        'recommendation': 'Remove duplicate method definitions or use method overloading with different parameters',
-                        'line_number': None
-                    })
+                    # ✅ FIXED: Use _add_violation for consistency
+                    self._add_violation(
+                        severity='high',
+                        category='integrity',
+                        element=f'{cls.name}.{method_name}()',
+                        description=f'Method "{method_name}()" is defined {count} times in class "{cls.name}"',
+                        suggestion='Remove duplicate method definitions or use method overloading properly'
+                    )
